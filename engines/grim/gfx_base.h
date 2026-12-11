@@ -300,6 +300,9 @@ protected:
 GfxBase *CreateGfxOpenGL();
 GfxBase *CreateGfxOpenGLShader();
 GfxBase *CreateGfxTinyGL();
+#if defined(__WIIU__)
+GfxBase *CreateGfxGX2();
+#endif
 
 extern GfxBase *g_driver;
 

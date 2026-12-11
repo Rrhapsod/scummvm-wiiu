@@ -56,6 +56,9 @@
 #include "engines/grim/md5checkdialog.h"
 #include "engines/grim/debug.h"
 #include "engines/grim/grim.h"
+#if defined(__WIIU__)
+#include "engines/grim/gfx_gx2.h"
+#endif
 #include "engines/grim/lua.h"
 #include "engines/grim/lua_v1.h"
 #include "engines/grim/emi/poolsound.h"
@@ -80,6 +83,21 @@
 #include "engines/grim/imuse/imuse.h"
 #include "engines/grim/emi/sound/emisound.h"
 #include "engines/grim/lua/lua.h"
+
+#ifdef __WIIU__
+#include <coreinit/time.h>
+#include <coreinit/debug.h>
+#include <stdarg.h>
+static uint32 wiiuMessUs() { return (uint32)OSTicksToMicroseconds(OSGetSystemTime()); }
+static void wiiuMessZeile(const char *fmt, ...) {
+	char zeile[256];
+	va_list a;
+	va_start(a, fmt);
+	vsnprintf(zeile, sizeof(zeile), fmt, a);
+	va_end(a);
+	OSReport("%s\n", zeile);
+}
+#endif
 
 namespace Grim {
 
@@ -260,6 +278,20 @@ LuaBase *GrimEngine::createLua() {
 GfxBase *GrimEngine::createRenderer(int screenW, int screenH) {
 	Common::String rendererConfig = ConfMan.get("renderer");
 	Graphics::RendererType desiredRendererType = Graphics::Renderer::parseTypeCode(rendererConfig);
+
+#if defined(__WIIU__)
+	// Wii U: Escape from Monkey Island zeichnet mit GX2 auf dem Grafikchip,
+	// das Bild geht als 2D-Bild (RGB565) an das SDL-Backend. renderer=software
+	// (TinyGL) bleibt als Vergleich; Grim Fandango bleibt bei TinyGL.
+	if (getGameType() == GType_MONKEY4 && desiredRendererType != Graphics::kRendererTypeTinyGL) {
+		_softRenderer = true;
+		initGraphics(screenW, screenH, nullptr);
+		GfxBase *gx2 = CreateGfxGX2();
+		gx2->setupScreen(screenW, screenH);
+		gx2->loadEmergFont();
+		return gx2;
+	}
+#endif
 	uint32 availableRendererTypes = Graphics::Renderer::getAvailableTypes();
 
 	availableRendererTypes &=
@@ -1006,6 +1038,13 @@ void GrimEngine::mainLoop() {
 	_changeHardwareState = false;
 	_setupChanged = true;
 
+#ifdef __WIIU__
+	// Bildratenmessung fuer die Wii U (11.12.2026): alle 3 s eine Zeile ins
+	// Protokoll der TCP-Konsole - Bilder/s und je Bild die Zeit fuer
+	// Zeichnen, Umschalten (Bild auf den Schirm) und Skripte.
+	uint64 messZeichnen = 0, messFlip = 0, messLua = 0;
+	uint32 messBilder = 0, messStart = g_system->getMillis();
+#endif
 	for (;;) {
 		uint32 startTime = g_system->getMillis();
 		if (_shortFrame) {
@@ -1143,15 +1182,41 @@ void GrimEngine::mainLoop() {
 			// called the cpu must wait for the gpu to finish its queue.
 			// Now, it will queue all the OpenGL commands and draw them on the
 			// GPU while the CPU is busy updating the game world.
+#ifdef __WIIU__
+			uint32 t0 = wiiuMessUs();
 			updateDisplayScene();
+			messZeichnen += wiiuMessUs() - t0;
+#else
+			updateDisplayScene();
+#endif
 		}
 
+#ifdef __WIIU__
+		uint32 t1 = wiiuMessUs();
 		doFlip();
+		uint32 t2 = wiiuMessUs();
+		messFlip += t2 - t1;
+#else
+		doFlip();
+#endif
 
 		// We do not want the scripts to update while a movie is playing in the PS2-version.
 		if (!(getGamePlatform() == Common::kPlatformPS2 && _mode == SmushMode)) {
 			luaUpdate();
 		}
+#ifdef __WIIU__
+		messLua += wiiuMessUs() - t2;
+		messBilder++;
+		if (g_system->getMillis() - messStart >= 3000) {
+			uint32 dauer = g_system->getMillis() - messStart;
+			wiiuMessZeile("GX2MESS %s modus %d: %.1f Bilder/s, je Bild zeichnen %.1f ms, flip %.1f ms, lua %.1f ms",
+			              g_driver->getVideoDeviceName(), (int)_mode, messBilder * 1000.0 / dauer,
+			              messZeichnen / 1000.0 / messBilder, messFlip / 1000.0 / messBilder, messLua / 1000.0 / messBilder);
+			messZeichnen = messFlip = messLua = 0;
+			messBilder = 0;
+			messStart = g_system->getMillis();
+		}
+#endif
 
 		if (g_imuseState != -1) {
 			g_sound->setMusicState(g_imuseState);
@@ -1676,6 +1741,10 @@ void GrimEngine::pauseEngineIntern(bool pause) {
 		g_movie->pause(pause);
 
 	if (pause) {
+#if defined(__WIIU__)
+		// GX2 zeigt sein Bild an SDL vorbei; das Menue braucht es in SDL
+		gx2BildNachSdl(g_driver);
+#endif
 		_pauseStartTime = _system->getMillis();
 	} else {
 		_frameStart += _system->getMillis() - _pauseStartTime;
