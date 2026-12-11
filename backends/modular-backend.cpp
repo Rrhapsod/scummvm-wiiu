@@ -188,7 +188,16 @@ void ModularGraphicsBackend::fillScreen(const Common::Rect &r, uint32 col) {
 	_graphicsManager->fillScreen(r, col);
 }
 
+#ifdef __WIIU__
+// Wii U: im Hintergrund kein GX2 (backends/platform/sdl/wiiu/wiiu.cpp)
+bool wiiuDarfZeichnen();
+#endif
+
 void ModularGraphicsBackend::updateScreen() {
+#ifdef __WIIU__
+	if (!wiiuDarfZeichnen())
+		return;
+#endif
 #ifdef ENABLE_EVENTRECORDER
 	g_system->getMillis();		// force event recorder to update the tick count
 	g_eventRec.processScreenUpdate();
