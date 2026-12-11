@@ -10,7 +10,8 @@ GLSL=${GLSL:-glslcompiler}
 T=$(mktemp -d)
 # Name  Eckenprogramm  Punktprogramm
 PAARE="actor:actor:actor actorlicht:actorlicht:actor sprite:sprite:actor hinter:hinter:hinter
-text:text:text emerg:emerg:emerg prim:prim:prim smush:smush:smush schatten:schatten:weiss dimplane:dimplane:dimplane"
+text:text:text emerg:emerg:emerg prim:prim:prim smush:smush:smush schatten:schatten:weiss dimplane:dimplane:dimplane
+gfigur:gfigur:gfigur gfigurlicht:gfigurlicht:gfigur gdim:gdim:gdim"
 for p in $PAARE; do
   n=${p%%:*}; r=${p#*:}; v=${r%%:*}; f=${r#*:}
   "$GLSL" -vs shader/$v.vert -ps shader/$f.frag -o $T/$n.gsh >/dev/null

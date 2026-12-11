@@ -24,8 +24,9 @@
  *
  * Nachgebaut nach GfxOpenGLS (gfx_opengl_shaders.cpp): dieselben Shader,
  * dieselbe Reihenfolge, nur statt OpenGL die GX2-Schicht in gx2/. Bisher nur
- * fuer Escape from Monkey Island (GType_MONKEY4); Grim Fandango bleibt bei
- * TinyGL, die Grim-eigenen Teile (Meshes, Z-Puffer-Bilder, Iris) sind leer.
+ * fuer Escape from Monkey Island (GType_MONKEY4) und seit dem 11.12.2026 auch
+ * fuer Grim Fandango samt Remastered (Meshes, Tiefenbilder, Iris, Abdunkeln,
+ * Overlays und TTF-Schrift der Remastered-Fassung).
  *
  * Das fertige Bild geht ueber lockScreen an das SDL-Backend (RGB565). So
  * bleiben Mauszeiger, Menue und Skalierung, wie sie sind.
@@ -39,6 +40,7 @@
 #if defined(__WIIU__)
 
 #include "common/stack.h"
+#include "common/array.h"
 #include "graphics/surface.h"
 #include "engines/grim/gx2/gx2_schicht.h"
 
@@ -91,7 +93,9 @@ public:
 	void drawEMIModelFace(const EMIModel *model, const EMIMeshFace *face) override;
 	void drawModelFace(const Mesh *mesh, const MeshFace *face) override {}
 	void drawSprite(const Sprite *sprite) override;
-	void drawMesh(const Mesh *mesh) override {}
+	void drawMesh(const Mesh *mesh) override;
+	void createMesh(Mesh *mesh) override;
+	void destroyMesh(const Mesh *mesh) override;
 	void drawDimPlane() override;
 
 	void enableLights() override { _lightsEnabled = true; }
@@ -116,11 +120,12 @@ public:
 
 	Bitmap *getScreenshot(int w, int h, bool useStored) override;
 	void storeDisplay() override;
-	void copyStoredToDisplay() override {}
+	void copyStoredToDisplay() override;
 
 	void dimScreen() override {}
-	void dimRegion(int x, int y, int w, int h, float level) override {}
-	void irisAroundRegion(int x1, int y1, int x2, int y2) override {}
+	void dimRegion(int x, int y, int w, int h, float level) override;
+	void irisAroundRegion(int x1, int y1, int x2, int y2) override;
+	void drawOverlay(const Overlay *overlay) override;
 
 	void drawEmergString(int x, int y, const char *text, const Color &fgColor) override;
 	void loadEmergFont() override;
@@ -139,8 +144,6 @@ public:
 	/** das aktuelle Bild einmal ueber SDL zeigen (vor dem ScummVM-Menue) */
 	void bildUeberSdl();
 
-	void renderBitmaps(bool render) override {}
-	void renderZBitmaps(bool render) override {}
 
 	void createEMIModel(EMIModel *model) override;
 	void updateEMIModel(const EMIModel *model) override;
@@ -153,6 +156,9 @@ private:
 	void drawGenericPrimitive(const float *vertices, uint32 numVertices, const PrimitiveObject *primitive);
 	void bildZeigen(bool ohneSdl);
 	void prepareMovieFrameInnen(Graphics::Surface *frame);
+	void drawDepthBitmap(int bitmapId, int x, int y, int w, int h, const char *data);
+	void bildschirmViereck(Gx2::Programm *prog, const Gx2::Textur *t, float x0, float y0, float x1, float y1,
+	                       float s0, float t0, float s1, float t1);
 
 	Gx2::Schicht &_g;
 	const Actor *_currentActor;
@@ -168,6 +174,27 @@ private:
 	Gx2::Programm *_primitiveProgram;
 	Gx2::Programm *_shadowPlaneProgram;
 	Gx2::Programm *_dimPlaneProgram;
+	Gx2::Programm *_dimProgram;      // nur Grim: grauer Ausschnitt (Menue)
+
+	// Grim: Tiefenbild des gemalten Hintergrunds, als RGBA (r = niedriges,
+	// g = hohes Byte) im Hauptspeicher und als Textur fuer die Figuren
+	Gx2::Textur *_zBufTex;
+	uint8 *_zPuffer;
+	int _zBufBreit, _zBufHoch;
+	float _zKipp;
+	// Tiefenbilder je Bild merken: zeichnet Grim dieselben wie im Bild davor,
+	// bleibt die Textur stehen (Umrechnen + Hochladen kostet ~30 ms).
+	struct ZEintrag {
+		int id, x, y, w, h;
+		const char *data;
+		bool operator==(const ZEintrag &o) const {
+			return id == o.id && x == o.x && y == o.y && w == o.w && h == o.h && data == o.data;
+		}
+	};
+	Common::Array<ZEintrag> _zLetzt, _zJetzt;
+	bool _zGleich, _zDreckig;
+	void zSchreiben(const ZEintrag &e);
+	void zHochladen();
 
 	float *_texturedQuad;     // im Dauerspeicher: x, y, s, t je Ecke
 	uint16 *_quadEBO;         // 1000 Vierecke als Dreiecke

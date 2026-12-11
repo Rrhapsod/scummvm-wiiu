@@ -87,6 +87,7 @@ public:
 	const char *_name;
 	void *_gruppe;                // WHBGfxShaderGroup
 	int _texOrt;                  // Ort des Samplers "tex", -1 wenn keiner
+	int _zOrt;                    // Ort des Samplers "texZBuf" (Grim), -1 wenn keiner
 	struct Wert {
 		const char *name;
 		const char *zeiger;       // zuletzt gereichte Adresse des Namens
@@ -156,6 +157,8 @@ public:
 	// ---- Zeichnen
 	void programm(Programm *p) { _prog = p; }
 	void textur(const Textur *t) { _textur = t; }
+	/** zweite Textur: das Tiefenbild des Hintergrunds fuer Grim-Figuren */
+	void texturZ(const Textur *t) { _texturZ = t; }
 	void puffer(uint32 nr, const void *daten, uint32 groesse, uint32 schritt);
 	void zeichne(GX2PrimitiveMode art, uint32 zahl, uint32 erste = 0);
 	void zeichneIdx(GX2PrimitiveMode art, uint32 zahl, const uint16 *idx);
@@ -212,6 +215,8 @@ private:
 	bool _zustandAlt;
 	Programm *_prog, *_progGeladen;
 	const Textur *_textur;
+	const Textur *_texturZ;
+	void texturenBinden();
 
 	uint8 *_ring;
 	uint32 _ringGroesse, _ringStand;

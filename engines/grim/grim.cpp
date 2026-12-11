@@ -280,10 +280,11 @@ GfxBase *GrimEngine::createRenderer(int screenW, int screenH) {
 	Graphics::RendererType desiredRendererType = Graphics::Renderer::parseTypeCode(rendererConfig);
 
 #if defined(__WIIU__)
-	// Wii U: Escape from Monkey Island zeichnet mit GX2 auf dem Grafikchip,
-	// das Bild geht als 2D-Bild (RGB565) an das SDL-Backend. renderer=software
-	// (TinyGL) bleibt als Vergleich; Grim Fandango bleibt bei TinyGL.
-	if (getGameType() == GType_MONKEY4 && desiredRendererType != Graphics::kRendererTypeTinyGL) {
+	// Wii U: Escape from Monkey Island und (seit 11.12.2026) Grim Fandango
+	// zeichnen mit GX2 auf dem Grafikchip. renderer=software (TinyGL) bleibt
+	// als Vergleich.
+	if ((getGameType() == GType_MONKEY4 || getGameType() == GType_GRIM) &&
+	    desiredRendererType != Graphics::kRendererTypeTinyGL) {
 		_softRenderer = true;
 		initGraphics(screenW, screenH, nullptr);
 		GfxBase *gx2 = CreateGfxGX2();

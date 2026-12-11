@@ -44,6 +44,7 @@
 #include "engines/grim/set.h"
 #include "engines/grim/sprite.h"
 #include "engines/grim/textobject.h"
+#include "engines/grim/remastered/overlay.h"
 #include "engines/grim/gx2/gx2_shader.h"
 
 #include <coreinit/debug.h>
@@ -57,6 +58,15 @@ using Gx2::Programm;
 using Gx2::Textur;
 
 static uint32 jetztUs() { return (uint32)OSTicksToMicroseconds(OSGetSystemTime()); }
+
+// Feinere Messung fuer Grim (11.12.2026): wo bleiben die Millisekunden?
+static uint32 s_messMesh, s_messZ, s_zahlZ, s_messAnlegen, s_zahlAnlegen, s_messFigur, s_messText;
+struct MessUhr {
+	uint32 &summe;
+	uint32 t0;
+	MessUhr(uint32 &z, uint32 *zahl = nullptr) : summe(z), t0(jetztUs()) { if (zahl) (*zahl)++; }
+	~MessUhr() { summe += jetztUs() - t0; }
+};
 
 template<class T>
 static T nextHigher2(T k) {
@@ -86,6 +96,16 @@ struct GX2TextUserData {
 	uint32 characters;
 	Color color;
 	Textur *texture;
+	// TTF-Schrift (Remastered): je Zeile ein fertiges Bild und ein Viereck
+	Textur **zeilen;
+	float *zeilenEcken;
+	int zahlZeilen;
+};
+
+// Grim-Mesh: alle Flaechen als Dreiecke (Lage 3, Textur 2, Normale 3)
+struct GX2ModelUserData {
+	float *daten;
+	uint32 groesse;
 };
 
 struct GX2FontUserData {
@@ -199,7 +219,13 @@ GfxGX2::GfxGX2() : _g(Gx2::g_schicht) {
 	_hasAmbientLight = false;
 	_backgroundProgram = _smushProgram = _textProgram = _emergProgram = nullptr;
 	_actorProgram = _actorLightsProgram = _spriteProgram = nullptr;
-	_primitiveProgram = _shadowPlaneProgram = _dimPlaneProgram = nullptr;
+	_primitiveProgram = _shadowPlaneProgram = _dimPlaneProgram = _dimProgram = nullptr;
+	_zBufTex = nullptr;
+	_zPuffer = nullptr;
+	_zGleich = true;
+	_zDreckig = false;
+	_zBufBreit = _zBufHoch = 0;
+	_zKipp = 0.0f;
 	_texturedQuad = nullptr;
 	_quadEBO = nullptr;
 	_messHolen = _messBilder = _messWarten = _messZeigen = _messFilm = 0;
@@ -227,6 +253,9 @@ GfxGX2::~GfxGX2() {
 	delete _primitiveProgram;
 	delete _shadowPlaneProgram;
 	delete _dimPlaneProgram;
+	delete _dimProgram;
+	_g.texturWeg(_zBufTex);
+	delete[] _zPuffer;
 	_g.dauerWeg(_texturedQuad);
 	_g.dauerWeg(_quadEBO);
 	_g.beenden();
@@ -272,9 +301,28 @@ void GfxGX2::setupScreen(int screenW, int screenH) {
 	_smushProgram = Programm::laden("smush", gx2_smush_gsh, ecken2, 2);
 	_textProgram = Programm::laden("text", gx2_text_gsh, ecken2, 2);
 	_emergProgram = Programm::laden("emerg", gx2_emerg_gsh, ecken2, 2);
-	_actorProgram = Programm::laden("actor", gx2_actor_gsh, figur, 3);
-	_actorLightsProgram = Programm::laden("actorlicht", gx2_actorlicht_gsh, figurLicht, 4);
-	_spriteProgram = Programm::laden("sprite", gx2_sprite_gsh, sprite, 2);
+	if (g_grim->getGameType() == GType_GRIM) {
+		// Grim: Ecken als GrimVertex (Lage 3, Textur 2, Normale 3), die Farbe
+		// je Ecke ist bei GL immer weiss und faellt weg. Sprites benutzen das
+		// Figurenprogramm (Lage 3, Textur 2 in Schritten zu 20 Byte).
+		static const Merkmal gFigur[] = {
+			{ "position", 0, 0,  GX2_ATTRIB_FORMAT_FLOAT_32_32_32 },
+			{ "texcoord", 0, 12, GX2_ATTRIB_FORMAT_FLOAT_32_32 },
+		};
+		static const Merkmal gFigurLicht[] = {
+			{ "position", 0, 0,  GX2_ATTRIB_FORMAT_FLOAT_32_32_32 },
+			{ "texcoord", 0, 12, GX2_ATTRIB_FORMAT_FLOAT_32_32 },
+			{ "normal",   0, 20, GX2_ATTRIB_FORMAT_FLOAT_32_32_32 },
+		};
+		_actorProgram = Programm::laden("gfigur", gx2_gfigur_gsh, gFigur, 2);
+		_actorLightsProgram = Programm::laden("gfigurlicht", gx2_gfigurlicht_gsh, gFigurLicht, 3);
+		_spriteProgram = Programm::laden("gsprite", gx2_gfigur_gsh, gFigur, 2);
+		_dimProgram = Programm::laden("gdim", gx2_gdim_gsh, ecken2, 2);
+	} else {
+		_actorProgram = Programm::laden("actor", gx2_actor_gsh, figur, 3);
+		_actorLightsProgram = Programm::laden("actorlicht", gx2_actorlicht_gsh, figurLicht, 4);
+		_spriteProgram = Programm::laden("sprite", gx2_sprite_gsh, sprite, 2);
+	}
 	_primitiveProgram = Programm::laden("prim", gx2_prim_gsh, nurLage2, 1);
 	_shadowPlaneProgram = Programm::laden("schatten", gx2_schatten_gsh, nurLage3, 1);
 	_dimPlaneProgram = Programm::laden("dimplane", gx2_dimplane_gsh, nurLage2, 1);
@@ -299,9 +347,31 @@ void GfxGX2::setupScreen(int screenW, int screenH) {
 		// Farbkarte, dann Textur) nicht am Tiefentest scheitern
 		_g.z.tiefeVergleich = GX2_COMPARE_FUNC_LEQUAL;
 	}
+	if (g_grim->getGameType() == GType_GRIM) {
+		// wie setupZBuffer: Zweierpotenz, oben links das Spielbild 640x480.
+		// Punktweise lesen statt GL_LINEAR: zwischen zwei Tiefen gemittelte
+		// Bytes ergeben ohnehin keine sinnvolle Tiefe.
+		_zBufBreit = nextHigher2(_gameWidth);
+		_zBufHoch = nextHigher2(_gameHeight);
+		_zPuffer = new uint8[_zBufBreit * _zBufHoch * 4];
+		memset(_zPuffer, 0xff, _zBufBreit * _zBufHoch * 4);
+		_zBufTex = _g.texturLinear(_zBufBreit, _zBufHoch, 4);
+		_g.texturSchreiben(_zBufTex, _zPuffer, _zBufBreit, _zBufHoch, _zBufBreit * 4);
+		zHochladen();
+		_g.texturZ(_zBufTex);
+		// Wie zaehlt gl_FragCoord.y auf dem Chip? Schalter zum Pruefen.
+		_zKipp = (ConfMan.hasKey("gx2_zkipp") && ConfMan.getBool("gx2_zkipp")) ? 1.0f : 0.0f;
+		Programm *figuren[] = { _actorProgram, _actorLightsProgram, _spriteProgram };
+		for (int i = 0; i < 3; i++) {
+			figuren[i]->wert2("texcropZBuf", _gameWidth / (float)_zBufBreit, _gameHeight / (float)_zBufHoch);
+			figuren[i]->wert2("screenSize", (float)_screenWidth, (float)_screenHeight);
+			figuren[i]->wert1("zKipp", _zKipp);
+		}
+	}
+
 	_g.z.tiefeTest = false;
 	_g.zustandGeaendert();
-	OSReport("GX2: Renderer bereit\n");
+	OSReport("GX2: Renderer bereit (%dx%d)\n", screenW, screenH);
 }
 
 void GfxGX2::setupCameraFrustum(float fov, float nclip, float fclip) {
@@ -395,6 +465,16 @@ void GfxGX2::bildUeberSdl() {
 }
 
 void GfxGX2::flipBuffer(bool opportunistic) {
+	if (!opportunistic) {
+		if (_zGleich && _zJetzt.size() != _zLetzt.size()) {
+			// weniger Tiefenbilder als zuvor: Folge wie GL neu auftragen
+			for (uint i = 0; i < _zJetzt.size(); i++)
+				zSchreiben(_zJetzt[i]);
+		}
+		_zLetzt = _zJetzt;
+		_zJetzt.clear();
+		_zGleich = true;
+	}
 	if (opportunistic && direkt()) {
 		// SDL hat nichts Neues zu zeigen; sein updateScreen wuerde nur ein
 		// altes Bild ueber unseres legen.
@@ -425,6 +505,11 @@ void GfxGX2::bildZeigen(bool ohneSdl) {
 			OSReport("GX2BILD direkt: zeigen+warten %.2f ms je Bild, Film %.2f ms, %u Zeichnungen je Bild\n",
 			         _messWarten / 1000.0 / _messBilder, _messFilm / 1000.0 / _messBilder,
 			         (unsigned)(_g._zeichnungen / _messBilder));
+			OSReport("GX2TEIL je Bild: Meshes %.2f ms, Figurstart %.2f ms, Text %.2f ms, Tiefenbild %.2f ms (%u mal), anlegen %.2f ms (%u mal)\n",
+			         s_messMesh / 1000.0 / _messBilder, s_messFigur / 1000.0 / _messBilder, s_messText / 1000.0 / _messBilder,
+			         s_messZ / 1000.0 / _messBilder, (unsigned)s_zahlZ,
+			         s_messAnlegen / 1000.0 / _messBilder, (unsigned)s_zahlAnlegen);
+			s_messMesh = s_messZ = s_zahlZ = s_messAnlegen = s_zahlAnlegen = s_messFigur = s_messText = 0;
 			_messHolen = _messBilder = _messWarten = _messZeigen = _messFilm = 0;
 			_g._zeichnungen = 0;
 		}
@@ -479,8 +564,62 @@ void GfxGX2::bildZeigen(bool ohneSdl) {
 }
 
 void GfxGX2::getScreenBoundingBox(const Mesh *model, int *x1, int *y1, int *x2, int *y2) {
-	// Grim-Meshes zeichnet dieser Renderer nicht
-	*x1 = *y1 = *x2 = *y2 = -1;
+	if (_currentShadowArray) {
+		*x1 = *y1 = *x2 = *y2 = -1;
+		return;
+	}
+
+	Math::Matrix4 modelMatrix = _currentActor->getFinalMatrix();
+	Math::Matrix4 mvpMatrix = _mvpMatrix * modelMatrix;
+
+	double top = 1000;
+	double right = -1000;
+	double left = 1000;
+	double bottom = -1000;
+
+	for (int i = 0; i < model->_numFaces; i++) {
+		for (int j = 0; j < model->_faces[i].getNumVertices(); j++) {
+			const float *pVertices = model->_vertices + 3 * model->_faces[i].getVertex(j);
+			Math::Vector4d v = Math::Vector4d(pVertices[0], pVertices[1], pVertices[2], 1.0f);
+			v = mvpMatrix * v;
+			v /= v.w();
+
+			double winX = (1 + v.x()) / 2.0f * _gameWidth;
+			double winY = (1 + v.y()) / 2.0f * _gameHeight;
+
+			if (winX > right)
+				right = winX;
+			if (winX < left)
+				left = winX;
+			if (winY < top)
+				top = winY;
+			if (winY > bottom)
+				bottom = winY;
+		}
+	}
+
+	double t = bottom;
+	bottom = _gameHeight - top;
+	top = _gameHeight - t;
+
+	if (left < 0)
+		left = 0;
+	if (right >= _gameWidth)
+		right = _gameWidth - 1;
+	if (top < 0)
+		top = 0;
+	if (bottom >= _gameHeight)
+		bottom = _gameHeight - 1;
+
+	if (top >= _gameHeight || left >= _gameWidth || bottom < 0 || right < 0) {
+		*x1 = *y1 = *x2 = *y2 = -1;
+		return;
+	}
+
+	*x1 = (int)left;
+	*y1 = (int)(_gameHeight - bottom);
+	*x2 = (int)right;
+	*y2 = (int)(_gameHeight - top);
 }
 
 void GfxGX2::getScreenBoundingBox(const EMIModel *model, int *x1, int *y1, int *x2, int *y2) {
@@ -597,6 +736,7 @@ void GfxGX2::getActorScreenBBox(const Actor *actor, Common::Point &p1, Common::P
 }
 
 void GfxGX2::startActorDraw(const Actor *actor) {
+	MessUhr messUhr(s_messFigur);
 	_currentActor = actor;
 	_g.z.tiefeTest = true;
 
@@ -636,6 +776,28 @@ void GfxGX2::startActorDraw(const Actor *actor) {
 			shaders[i]->wert1("alphaRef", 0.0f);
 			shaders[i]->wert1("meshAlpha", 1.0f);
 		}
+	} else {
+		const Math::Vector3d &pos = actor->getWorldPos();
+		const Math::Quaternion &quat = actor->getRotationQuat();
+		Math::Matrix4 modelMatrix = quat.toMatrix();
+		bool hasZBuffer = g_grim->getCurrSet()->getCurrSetup()->_bkgndZBm;
+		Math::Matrix4 extraMatrix;
+		_matrixStack.top() = extraMatrix;
+
+		modelMatrix.transpose();
+		modelMatrix.setPosition(pos);
+		modelMatrix.transpose();
+
+		for (int i = 0; i < 3; i++) {
+			setzeMatrix(shaders[i], "modelMatrix", modelMatrix);
+			setzeMatrix(shaders[i], "viewMatrix", _viewMatrix);
+			setzeMatrix(shaders[i], "projMatrix", _projMatrix);
+			setzeMatrix(shaders[i], "extraMatrix", extraMatrix);
+			shaders[i]->wert1("hasZBuffer", hasZBuffer ? 1.0f : 0.0f);
+			shaders[i]->wert1("alphaRef", 0.5f);
+		}
+		zHochladen();
+		_g.texturZ(_zBufTex);
 	}
 
 	if (_currentShadowArray) {
@@ -927,6 +1089,14 @@ void GfxGX2::drawSprite(const Sprite *sprite) {
 
 	_spriteProgram->wert4("spriteColor", sprite->_red[0] / 255.0f, sprite->_green[0] / 255.0f,
 	                      sprite->_blue[0] / 255.0f, sprite->_alpha[0] / 255.0f);
+	if (g_grim->getGameType() == GType_GRIM) {
+		// grim_actor rechnet Texcoord = (0,1) + tc / texScale; GL laesst hier den
+		// Wert des letzten Meshes stehen. (1,1) trifft bei wiederholender
+		// Textur genau die Sprite-Koordinaten.
+		_spriteProgram->wert2("texScale", 1.0f, 1.0f);
+		zHochladen();
+		_g.texturZ(_zBufTex);
+	}
 
 	float sprite_textured_quad[] = {
 	//	 X   ,  Y   , Z   , S   , T
@@ -997,6 +1167,7 @@ void GfxGX2::turnOffLight(int lightId) {
 }
 
 void GfxGX2::createTexture(Texture *texture, const uint8 *data, const CMap *cmap, bool clamp) {
+	MessUhr messUhr(s_messAnlegen, &s_zahlAnlegen);
 	// Grim hat keine 24-Bit-Texturen bei GX2: alles als RGBA
 	int n = texture->_width * texture->_height;
 	uint8 *rgba = new uint8[MAX(n, 1) * 4];
@@ -1047,6 +1218,7 @@ void GfxGX2::destroyTexture(Texture *texture) {
 }
 
 void GfxGX2::createBitmap(BitmapData *bitmap) {
+	MessUhr messUhr(s_messAnlegen, &s_zahlAnlegen);
 	if (bitmap->_format != 1) {
 		// Z-Puffer-Bilder (nur Grim): wie bei GL umrechnen, aber nicht zeichnen
 		for (int pic = 0; pic < bitmap->_numImages; pic++) {
@@ -1152,8 +1324,17 @@ void GfxGX2::drawBitmap(const Bitmap *bitmap, int dx, int dy, uint32 layer) {
 	}
 
 	int format = bitmap->getFormat();
-	if (format != 1)
-		return;  // Z-Puffer-Bilder: nur Grim
+	if ((format == 1 && !_renderBitmaps) || (format == 5 && !_renderZBitmaps))
+		return;
+	if (format != 1) {
+		// Tiefenbild (nur Grim)
+		if (bitmap->getActiveImage() - 1 < bitmap->getNumImages())
+			drawDepthBitmap(bitmap->getId(), dx, dy, bitmap->getWidth(), bitmap->getHeight(),
+			                (const char *)bitmap->getData(bitmap->getActiveImage() - 1).getPixels());
+		else
+			warning("zbuffer image has index out of bounds! %d/%d", bitmap->getActiveImage(), bitmap->getNumImages());
+		return;
+	}
 	Textur **textures = (Textur **)bitmap->getTexIds();
 	if (!textures)
 		return;
@@ -1195,6 +1376,56 @@ void GfxGX2::drawBitmap(const Bitmap *bitmap, int dx, int dy, uint32 layer) {
 	_g.zustandGeaendert();
 }
 
+void GfxGX2::drawDepthBitmap(int bitmapId, int x, int y, int w, int h, const char *data) {
+	if (!_zPuffer || !data)
+		return;
+	// Wie bei GL bleibt der Tiefenpuffer ueber Bilder hinweg stehen, und
+	// jedes Tiefenbild ueberschreibt sein Rechteck. Solange ein Bild dieselbe
+	// Folge zeichnet wie das davor, ergibt sich derselbe Inhalt: nichts tun.
+	ZEintrag e = { bitmapId, x, y, w, h, data };
+	uint k = _zJetzt.size();
+	_zJetzt.push_back(e);
+	if (_zGleich && k < _zLetzt.size() && _zLetzt[k] == e)
+		return;
+	if (_zGleich) {
+		_zGleich = false;
+		for (uint i = 0; i < k; i++)
+			zSchreiben(_zJetzt[i]);
+	}
+	zSchreiben(e);
+}
+
+void GfxGX2::zSchreiben(const ZEintrag &e) {
+	uint32 tz = jetztUs();
+	// Je Bildpunkt zwei Bytes, niedriges zuerst (createBitmap: TO_LE_16).
+	// GL liest sie als LUMINANCE_ALPHA; hier r = niedrig, g = hoch.
+	const uint8 *q = (const uint8 *)e.data;
+	for (int j = 0; j < e.h; j++) {
+		int zy = e.y + j;
+		if (zy < 0 || zy >= _zBufHoch)
+			continue;
+		int i0 = MAX(0, -e.x), i1 = MIN(e.w, _zBufBreit - e.x);
+		const uint8 *p = q + 2 * (j * e.w + i0);
+		uint8 *z = _zPuffer + 4 * (zy * _zBufBreit + e.x + i0);
+		for (int i = i0; i < i1; i++, p += 2, z += 4) {
+			z[0] = p[0];
+			z[1] = p[1];
+		}
+	}
+	_zDreckig = true;
+	s_messZ += jetztUs() - tz;
+}
+
+void GfxGX2::zHochladen() {
+	if (!_zDreckig || !_zBufTex)
+		return;
+	uint32 tz = jetztUs();
+	_g.texturSchreiben(_zBufTex, _zPuffer, _zBufBreit, _zBufHoch, _zBufBreit * 4);
+	_zDreckig = false;
+	s_messZ += jetztUs() - tz;
+	s_zahlZ++;
+}
+
 void GfxGX2::destroyBitmap(BitmapData *bitmap) {
 	Textur **textures = (Textur **)bitmap->_texIds;
 	if (textures) {
@@ -1215,7 +1446,7 @@ void GfxGX2::destroyBitmap(BitmapData *bitmap) {
 
 void GfxGX2::createFont(Font *f) {
 	if (!f->is8Bit())
-		error("non-8bit fonts are not supported in GX2 renderer");
+		return;  // TTF (Remastered): Zeilen werden je Textobjekt gerendert
 	BitmapFont *font = static_cast<BitmapFont *>(f);
 	const byte *bitmapData = font->getFontData();
 	uint dataSize = font->getDataSize();
@@ -1298,10 +1529,58 @@ void GfxGX2::destroyFont(Font *font) {
 }
 
 void GfxGX2::createTextObject(TextObject *text) {
+	MessUhr messUhr(s_messAnlegen, &s_zahlAnlegen);
 	const Color &color = text->getFGColor();
 	const Font *f = text->getFont();
-	if (!f->is8Bit())
-		error("non-8bit fonts are not supported in GX2 renderer");
+	if (!f->is8Bit()) {
+		// Wie GfxOpenGL (der alte Renderer, GLS kann es nicht): jede Zeile
+		// weiss auf durchsichtig rendern, gefaerbt wird beim Zeichnen.
+		// Lage und Groesse: Koordinaten 1 und 2 im 1920x1080-Raum, 0 im
+		// Spielraum, sonst Bildpunkte des Schirms.
+		const Graphics::PixelFormat format = Graphics::PixelFormat::createFormatRGBA32();
+		const uint32 blackColor = format.RGBToColor(0, 0, 0);
+		const uint32 whiteColor = format.RGBToColor(0xff, 0xff, 0xff);
+		int numLines = text->getNumLines();
+		GX2TextUserData *td = new GX2TextUserData;
+		td->daten = nullptr;
+		td->characters = 0;
+		td->texture = nullptr;
+		td->color = color;
+		td->zahlZeilen = numLines;
+		td->zeilen = new Textur *[MAX(numLines, 1)];
+		float *ecken = new float[MAX(numLines, 1) * 16];
+		for (int i = 0; i < numLines; i++) {
+			Graphics::Surface surface;
+			f->render(surface, text->getLines()[i], format, blackColor, whiteColor, 0);
+			td->zeilen[i] = surface.w > 0 ? _g.texturRGBA((const uint8 *)surface.getPixels(), surface.w, surface.h, false, false) : nullptr;
+
+			float width = f->getKernedStringLength(text->getLines()[i]);
+			float height = f->getKernedHeight();
+			float x = text->getLineX(i);
+			float y = text->getLineY(i);
+			float sw, sh;
+			if (text->getCoords() == 2 || text->getCoords() == 1) {
+				sw = 1920.0f; sh = 1080.0f;
+			} else if (text->getCoords() == 0) {
+				sw = (float)_gameWidth; sh = (float)_gameHeight;
+			} else {
+				sw = (float)_screenWidth; sh = (float)_screenHeight;
+			}
+			float x0 = x / sw, y0 = y / sh, x1 = (x + width) / sw, y1 = (y + height) / sh;
+			float viereck[] = {
+				x0, y0, 0.0f, 0.0f,
+				x1, y0, 1.0f, 0.0f,
+				x1, y1, 1.0f, 1.0f,
+				x0, y1, 0.0f, 1.0f,
+			};
+			memcpy(ecken + i * 16, viereck, sizeof(viereck));
+			surface.free();
+		}
+		td->zeilenEcken = numLines ? (float *)_g.dauer(ecken, numLines * 16 * sizeof(float)) : nullptr;
+		delete[] ecken;
+		text->setUserData(td);
+		return;
+	}
 	const BitmapFont *font = static_cast<const BitmapFont *>(f);
 
 	const GX2FontUserData *userData = (const GX2FontUserData *)font->getUserData();
@@ -1350,6 +1629,9 @@ void GfxGX2::createTextObject(TextObject *text) {
 	}
 
 	GX2TextUserData *td = new GX2TextUserData;
+	td->zeilen = nullptr;
+	td->zeilenEcken = nullptr;
+	td->zahlZeilen = 0;
 	td->characters = MIN(numCharacters, 1000);
 	td->daten = numCharacters ? (float *)_g.dauer(bufData, numCharacters * 16 * sizeof(float)) : nullptr;
 	td->color = color;
@@ -1359,8 +1641,27 @@ void GfxGX2::createTextObject(TextObject *text) {
 }
 
 void GfxGX2::drawTextObject(const TextObject *text) {
+	MessUhr messUhr(s_messText);
 	const GX2TextUserData *td = (const GX2TextUserData *)text->getUserData();
 	assert(td);
+	if (td->zeilen) {
+		_g.z.mischen = true;
+		_g.z.mischart = Gx2::kMischenNormal;
+		_g.z.tiefeTest = false;
+		_g.zustandGeaendert();
+		_textProgram->wert3("color", td->color.getRed() / 255.0f, td->color.getGreen() / 255.0f, td->color.getBlue() / 255.0f);
+		_g.programm(_textProgram);
+		for (int i = 0; i < td->zahlZeilen; i++) {
+			if (!td->zeilen[i])
+				continue;
+			_g.textur(td->zeilen[i]);
+			_g.puffer(0, td->zeilenEcken + i * 16, 64, 16);
+			_g.zeichneIdx(GX2_PRIMITIVE_MODE_TRIANGLES, 6, _quadEBO);
+		}
+		_g.z.tiefeTest = true;
+		_g.zustandGeaendert();
+		return;
+	}
 	if (!td->daten)
 		return;
 	_g.z.mischen = true;
@@ -1382,6 +1683,12 @@ void GfxGX2::destroyTextObject(TextObject *text) {
 	if (!td)
 		return;
 	_g.dauerWeg(td->daten);
+	if (td->zeilen) {
+		for (int i = 0; i < td->zahlZeilen; i++)
+			_g.texturWeg(td->zeilen[i]);
+		delete[] td->zeilen;
+		_g.dauerWeg(td->zeilenEcken);
+	}
 	text->setUserData(nullptr);
 	delete td;
 }
@@ -1399,6 +1706,11 @@ void GfxGX2::storeDisplay() {
 			memcpy(_storedSurface.getBasePtr(0, y), bild + (size_t)y * pitch * 4, _screenWidth * 4);
 		else
 			memset(_storedSurface.getBasePtr(0, y), 0, _screenWidth * 4);
+	}
+	if (g_grim->getGameType() == GType_GRIM) {
+		// Grim zeigt das gemerkte Bild im Menue wieder (copyStoredToDisplay)
+		_g.texturWeg(_storedDisplay);
+		_storedDisplay = _g.bildAlsTextur();
 	}
 }
 
@@ -1421,6 +1733,215 @@ Bitmap *GfxGX2::getScreenshot(int w, int h, bool useStored) {
 	Bitmap *bmp = createScreenshotBitmap(&src, w, h, true);
 	src.free();
 	return bmp;
+}
+
+void GfxGX2::createMesh(Mesh *mesh) {
+	static const float zeroTex[] = { 0.0f, 0.0f };
+	Common::Array<float> daten;
+	daten.reserve(mesh->_numVertices * 5 * 8);
+	for (int i = 0; i < mesh->_numFaces; ++i) {
+		MeshFace *face = &mesh->_faces[i];
+		face->_userData = new uint32;
+		*(uint32 *)face->_userData = daten.size() / 8;
+
+		if (face->getNumVertices() < 3)
+			continue;
+
+		for (int j = 2; j < face->getNumVertices(); ++j) {
+			int ecke[3] = { 0, j - 1, j };
+			for (int k = 0; k < 3; k++) {
+				const float *v = &mesh->_vertices[3 * face->getVertex(ecke[k])];
+				const float *t = face->hasTexture() ? &mesh->_textureVerts[2 * face->getTextureVertex(ecke[k])] : zeroTex;
+				const float *n = &mesh->_vertNormals[3 * face->getVertex(ecke[k])];
+				daten.push_back(v[0]); daten.push_back(v[1]); daten.push_back(v[2]);
+				daten.push_back(t[0]); daten.push_back(t[1]);
+				daten.push_back(n[0]); daten.push_back(n[1]); daten.push_back(n[2]);
+			}
+		}
+	}
+
+	if (daten.empty()) {
+		mesh->_userData = nullptr;
+		return;
+	}
+	GX2ModelUserData *mud = new GX2ModelUserData;
+	mud->groesse = daten.size() * sizeof(float);
+	mud->daten = (float *)_g.dauer(&daten[0], mud->groesse);
+	mesh->_userData = mud;
+}
+
+void GfxGX2::destroyMesh(const Mesh *mesh) {
+	for (int i = 0; i < mesh->_numFaces; ++i) {
+		MeshFace *face = &mesh->_faces[i];
+		if (face->_userData) {
+			delete static_cast<uint32 *>(face->_userData);
+			face->_userData = nullptr;
+		}
+	}
+	GX2ModelUserData *mud = static_cast<GX2ModelUserData *>(mesh->_userData);
+	if (!mud)
+		return;
+	_g.dauerWeg(mud->daten);
+	delete mud;
+}
+
+void GfxGX2::drawMesh(const Mesh *mesh) {
+	const GX2ModelUserData *mud = (const GX2ModelUserData *)mesh->_userData;
+	if (!mud || !mud->daten)
+		return;
+	uint32 tm = jetztUs();
+	Programm *actorShader = (_lightsEnabled && !isShadowModeActive()) ? _actorLightsProgram : _actorProgram;
+	setzeMatrix(actorShader, "extraMatrix", _matrixStack.top());
+	_g.programm(actorShader);
+	zHochladen();
+		_g.texturZ(_zBufTex);
+	_g.puffer(0, mud->daten, mud->groesse, 32);
+
+	const Material *curMaterial = nullptr;
+	for (int i = 0; i < mesh->_numFaces;) {
+		const MeshFace *face = &mesh->_faces[i];
+		curMaterial = face->getMaterial();
+		curMaterial->select();
+
+		int faces = 0;
+		for (; i < mesh->_numFaces; ++i) {
+			if (mesh->_faces[i].getMaterial() != curMaterial)
+				break;
+			if (mesh->_faces[i].getNumVertices() >= 3)
+				faces += 3 * (mesh->_faces[i].getNumVertices() - 2);
+		}
+
+		bool textured = face->hasTexture() && !_currentShadowArray;
+		actorShader->wert1("textured", textured ? 1.0f : 0.0f);
+		if (_selectedTexture)
+			actorShader->wert2("texScale", (float)_selectedTexture->_width, (float)_selectedTexture->_height);
+		_g.zeichne(GX2_PRIMITIVE_MODE_TRIANGLES, faces, *(uint32 *)face->_userData);
+	}
+	s_messMesh += jetztUs() - tm;
+}
+
+// Ein Viereck in Schirmanteilen 0..1 (oben links) mit Textur
+void GfxGX2::bildschirmViereck(Programm *prog, const Textur *t, float x0, float y0, float x1, float y1,
+                               float s0, float t0, float s1, float t1) {
+	float ecken[] = {
+		x0, y0, s0, t0,
+		x1, y0, s1, t0,
+		x1, y1, s1, t1,
+		x0, y1, s0, t1,
+	};
+	void *p = _g.ring(ecken, sizeof(ecken));
+	if (!p)
+		return;
+	_g.programm(prog);
+	_g.textur(t);
+	_g.puffer(0, p, sizeof(ecken), 16);
+	_g.zeichneIdx(GX2_PRIMITIVE_MODE_TRIANGLES, 6, _quadEBO);
+}
+
+void GfxGX2::copyStoredToDisplay() {
+	// Grim (Menue): das gemerkte Bild grau abgedunkelt zeigen, wie GL mit
+	// grim_dim. EMI hat kein _dimProgram - dort ist es bei GL leer.
+	if (!_dimProgram || !_storedDisplay)
+		return;
+	_g.z.tiefeTest = false;
+	_g.z.tiefeSchreiben = false;
+	_g.z.mischen = false;
+	_g.zustandGeaendert();
+	_dimProgram->wert2("scaleWH", 1.0f, 1.0f);
+	bildschirmViereck(_dimProgram, _storedDisplay, 0.0f, 0.0f, 1.0f, 1.0f, 0.0f, 0.0f, 1.0f, 1.0f);
+	_g.z.tiefeTest = true;
+	_g.z.tiefeSchreiben = true;
+	_g.zustandGeaendert();
+}
+
+void GfxGX2::dimRegion(int xin, int yReal, int w, int h, float level) {
+	if (!_dimProgram)
+		return;
+	xin = (int)(xin * _scaleW);
+	yReal = (int)(yReal * _scaleH);
+	w = (int)(w * _scaleW);
+	h = (int)(h * _scaleH);
+	// GL kopiert den Ausschnitt aus dem Bildpuffer; hier das ganze Bild und
+	// davon den Ausschnitt lesen (der Chip hat Zeile 0 oben).
+	Textur *bild = _g.bildAlsTextur();
+	if (!bild)
+		return;
+	_g.z.tiefeTest = false;
+	_g.z.tiefeSchreiben = false;
+	_g.z.mischen = false;
+	_g.zustandGeaendert();
+	float sw = (float)_screenWidth, sh = (float)_screenHeight;
+	_dimProgram->wert2("scaleWH", 1.0f, 1.0f);
+	bildschirmViereck(_dimProgram, bild, xin / sw, yReal / sh, (xin + w) / sw, (yReal + h) / sh,
+	                  xin / sw, yReal / sh, (xin + w) / sw, (yReal + h) / sh);
+	_g.texturWeg(bild);
+	_g.z.tiefeTest = true;
+	_g.z.tiefeSchreiben = true;
+	_g.zustandGeaendert();
+}
+
+void GfxGX2::irisAroundRegion(int x1, int y1, int x2, int y2) {
+	float fx1 = x1, fx2 = x2, fy1 = y1, fy2 = y2;
+	float width = _gameWidth;
+	float height = _gameHeight;
+	float points[20] = {
+		0.0f, 0.0f,
+		0.0f, fy1,
+		width, 0.0f,
+		fx2, fy1,
+		width, height,
+		fx2, fy2,
+		0.0f, height,
+		fx1, fy2,
+		0.0f, fy1,
+		fx1, fy1
+	};
+	void *p = _g.ring(points, sizeof(points));
+	if (!p)
+		return;
+	_g.z.tiefeTest = false;
+	_g.z.tiefeSchreiben = false;
+	_g.z.mischen = false;
+	_g.zustandGeaendert();
+	// GL nimmt fuer die Aussenkante das Schirmmass, teilt aber durch das
+	// Spielmass - bei 640x480 dasselbe. Hier alles im Spielmass.
+	_primitiveProgram->wert3("color", 0.0f, 0.0f, 0.0f);
+	_primitiveProgram->wert2("scaleWH", 1.f / _gameWidth, 1.f / _gameHeight);
+	_g.programm(_primitiveProgram);
+	_g.puffer(0, p, sizeof(points), 8);
+	_g.zeichne(GX2_PRIMITIVE_MODE_TRIANGLE_STRIP, 10);
+	_g.z.tiefeTest = true;
+	_g.z.tiefeSchreiben = true;
+	_g.zustandGeaendert();
+}
+
+void GfxGX2::drawOverlay(const Overlay *overlay) {
+	// Remastered: Bedienelemente im 1920x1080-Raum; die Textur hat
+	// Overlay::draw schon mit _material->select() gewaehlt.
+	_g.z.tiefeTest = false;
+	_g.z.tiefeSchreiben = false;
+	_g.z.mischen = true;
+	_g.z.mischart = Gx2::kMischenNormal;
+	_g.zustandGeaendert();
+	float x = overlay->_x / 1920.0f, y = overlay->_y / 1080.0f;
+	float w = overlay->getWidth() / 1920.0f, h = overlay->getHeight() / 1080.0f;
+	float ecken[] = {
+		x, y, 0.0f, 0.0f,
+		x + w, y, 1.0f, 0.0f,
+		x + w, y + h, 1.0f, 1.0f,
+		x, y + h, 0.0f, 1.0f,
+	};
+	void *p = _g.ring(ecken, sizeof(ecken));
+	if (p) {
+		_textProgram->wert3("color", 1.0f, 1.0f, 1.0f);
+		_g.programm(_textProgram);
+		_g.puffer(0, p, sizeof(ecken), 16);
+		_g.zeichneIdx(GX2_PRIMITIVE_MODE_TRIANGLES, 6, _quadEBO);
+	}
+	_g.z.mischen = false;
+	_g.z.tiefeTest = true;
+	_g.z.tiefeSchreiben = true;
+	_g.zustandGeaendert();
 }
 
 void GfxGX2::createSpecialtyTextureFromScreen(uint id, uint8 *data, int x, int y, int width, int height) {
@@ -1486,7 +2007,10 @@ void GfxGX2::drawGenericPrimitive(const float *vertices, uint32 numVertices, con
 	_g.zustandGeaendert();
 
 	_primitiveProgram->wert3("color", color.getRed() / 255.f, color.getGreen() / 255.f, color.getBlue() / 255.f);
-	_primitiveProgram->wert2("scaleWH", 1.f / _gameWidth, 1.f / _gameHeight);
+	// Die Ecken sind schon mit _scaleW/_scaleH auf den Schirm gerechnet; GL
+	// teilt durch das Spielmass, was nur bei 640x480 dasselbe ist. Fuer die
+	// Remastered-Fassung (1600x900) durch das Schirmmass.
+	_primitiveProgram->wert2("scaleWH", 1.f / _screenWidth, 1.f / _screenHeight);
 	_g.programm(_primitiveProgram);
 	_g.puffer(0, p, numVertices * sizeof(float), 8);
 
@@ -1599,8 +2123,16 @@ void GfxGX2::drawMovieFrame(int offsetX, int offsetY) {
 	_g.zustandGeaendert();
 
 	_smushProgram->wert2("texcrop", 1.0f, 1.0f);
-	_smushProgram->wert2("scale", float(_smushWidth) / float(_gameWidth), float(_smushHeight) / float(_gameHeight));
-	_smushProgram->wert2("offset", float(offsetX) / float(_gameWidth), float(offsetY) / float(_gameHeight));
+	if (g_grim->isRemastered() && _smushWidth * 9 == _smushHeight * 16) {
+		// HD-Film der Remastered-Fassung (16:9, in jeder Groesse - fuer die
+		// Wii U auf 640x360 verkleinert): ueber den ganzen Schirm, wie
+		// GfxOpenGL es fuer 1920x1080 auf 1920x1080 tut.
+		_smushProgram->wert2("scale", 1.0f, 1.0f);
+		_smushProgram->wert2("offset", 0.0f, 0.0f);
+	} else {
+		_smushProgram->wert2("scale", float(_smushWidth) / float(_gameWidth), float(_smushHeight) / float(_gameHeight));
+		_smushProgram->wert2("offset", float(offsetX) / float(_gameWidth), float(offsetY) / float(_gameHeight));
+	}
 	_g.programm(_smushProgram);
 	_g.textur(_smushTexture);
 	_g.puffer(0, _texturedQuad, sizeof(textured_quad), 16);

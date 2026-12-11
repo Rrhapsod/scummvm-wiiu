@@ -101,6 +101,7 @@ Programm *Programm::laden(const char *name, const uint8 *gsh, const Merkmal *mer
 	p->_name = name;
 	p->_gruppe = g;
 	p->_texOrt = -1;
+	p->_zOrt = -1;
 	p->_anzahlFehlt = 0;
 	p->_geaendert = true;
 	p->_eckenMax = p->_punkteMax = 0;
@@ -136,6 +137,8 @@ Programm *Programm::laden(const char *name, const uint8 *gsh, const Merkmal *mer
 	for (uint32 i = 0; i < g->pixelShader->samplerVarCount; i++)
 		if (!strcmp(g->pixelShader->samplerVars[i].name, "tex"))
 			p->_texOrt = (int)g->pixelShader->samplerVars[i].location;
+		else if (!strcmp(g->pixelShader->samplerVars[i].name, "texZBuf"))
+			p->_zOrt = (int)g->pixelShader->samplerVars[i].location;
 	p->_ecken = new float[p->_eckenMax + 4]();
 	p->_punkte = new float[p->_punkteMax + 4]();
 	return p;
@@ -222,6 +225,7 @@ bool Schicht::starten(int breit, int hoch) {
 	_hoch = hoch;
 	_prog = _progGeladen = nullptr;
 	_textur = nullptr;
+	_texturZ = nullptr;
 	_wartezaehler = 1;
 	_zeichnungen = 0;
 	_anzahlNachholen = 0;
@@ -433,17 +437,26 @@ void Schicht::puffer(uint32 nr, const void *daten, uint32 groesse, uint32 schrit
 	GX2SetAttribBuffer(nr, groesse, schritt, daten);
 }
 
+void Schicht::texturenBinden() {
+	if (_textur && _prog->_texOrt >= 0) {
+		GX2SetPixelTexture(&_textur->tex, _prog->_texOrt);
+		GX2SetPixelSampler(&_textur->sampler, _prog->_texOrt);
+		const_cast<Textur *>(_textur)->benutzt = _wartezaehler;
+	}
+	if (_texturZ && _prog->_zOrt >= 0) {
+		GX2SetPixelTexture(&_texturZ->tex, _prog->_zOrt);
+		GX2SetPixelSampler(&_texturZ->sampler, _prog->_zOrt);
+		const_cast<Textur *>(_texturZ)->benutzt = _wartezaehler;
+	}
+}
+
 void Schicht::zeichne(GX2PrimitiveMode art, uint32 zahl, uint32 erste) {
 	if (!_prog || !zahl || !fassen())
 		return;
 	if (_zustandAlt)
 		zustandSetzen();
 	ladeWerte();
-	if (_textur && _prog->_texOrt >= 0) {
-		GX2SetPixelTexture(&_textur->tex, _prog->_texOrt);
-		GX2SetPixelSampler(&_textur->sampler, _prog->_texOrt);
-		const_cast<Textur *>(_textur)->benutzt = _wartezaehler;
-	}
+	texturenBinden();
 	GX2DrawEx(art, zahl, erste, 1);
 	_zeichnungen++;
 }
@@ -454,11 +467,7 @@ void Schicht::zeichneIdx(GX2PrimitiveMode art, uint32 zahl, const uint16 *idx) {
 	if (_zustandAlt)
 		zustandSetzen();
 	ladeWerte();
-	if (_textur && _prog->_texOrt >= 0) {
-		GX2SetPixelTexture(&_textur->tex, _prog->_texOrt);
-		GX2SetPixelSampler(&_textur->sampler, _prog->_texOrt);
-		const_cast<Textur *>(_textur)->benutzt = _wartezaehler;
-	}
+	texturenBinden();
 	GX2DrawIndexedEx(art, zahl, GX2_INDEX_TYPE_U16, idx, 0, 1);
 	_zeichnungen++;
 }
@@ -704,6 +713,8 @@ void Schicht::texturWeg(Textur *t) {
 		return;
 	if (_textur == t)
 		_textur = nullptr;
+	if (_texturZ == t)
+		_texturZ = nullptr;
 	spaeterFrei(t->tex.surface.image, t->tex.surface.imageSize);
 	delete t;
 }
