@@ -72,6 +72,25 @@ void OSystem_WiiU::init() {
 	OSystem_SDL::init();
 }
 
+// Vordergrund verfolgen (11.12.2026). SDL meldet WILLENTERBACKGROUND, bevor es
+// den Vordergrund an ProcUI abgibt; ab dann darf kein GX2-Befehl mehr kommen.
+// Abgestuerzt ist ScummVM genau dort: ein updateScreen nach der Abgabe landete
+// in SDL_UpdateTexture -> GX2Invalidate (Titelwechsel durch wiiload).
+static volatile bool s_wiiuVorne = true;
+
+static int wiiuVordergrund(void *, SDL_Event *e) {
+	if (e->type == SDL_APP_WILLENTERBACKGROUND || e->type == SDL_APP_TERMINATING)
+		s_wiiuVorne = false;
+	else if (e->type == SDL_APP_DIDENTERFOREGROUND)
+		s_wiiuVorne = true;
+	return 1;
+}
+
+// gefragt von ModularGraphicsBackend::updateScreen (modular-backend.cpp)
+bool wiiuDarfZeichnen() {
+	return s_wiiuVorne;
+}
+
 void OSystem_WiiU::initBackend() {
 	ConfMan.registerDefault("joystick_num", 0);
 	ConfMan.registerDefault("touchpad_mouse_mode", false);
@@ -89,6 +108,7 @@ void OSystem_WiiU::initBackend() {
 		_savefileManager = new DefaultSaveFileManager(Common::Path(kDataRoot).join("saves"));
 	_eventSource = new WiiUEventSource();
 	OSystem_SDL::initBackend();
+	SDL_AddEventWatch(wiiuVordergrund, nullptr);
 	logMessage(LogMessageType::kInfo, "ScummVM Wii U port " WIIU_PORT_VERSION "\n");
 	WIIU_TRACE("BUILD " WIIU_PORT_VERSION "; automatic lifecycle tracing enabled");
 	debug(0, "Wii U SDL backend initialized; config and default saves under %s", kDataRoot);

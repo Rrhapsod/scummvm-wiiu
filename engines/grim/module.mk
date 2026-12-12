@@ -148,6 +148,13 @@ MODULE_OBJS += \
 	gfx_tinygl.o
 endif
 
+# GX2-Renderer fuer die Wii U (nur Escape from Monkey Island)
+ifdef WIIU
+MODULE_OBJS += \
+	gfx_gx2.o \
+	gx2/gx2_schicht.o
+endif
+
 # This module can be built as a plugin
 ifeq ($(ENABLE_GRIM), DYNAMIC_PLUGIN)
 PLUGIN := 1

@@ -77,6 +77,21 @@ public:
 	/** Frames per second of the loaded video. */
 	Common::Rational getFrameRate() const;
 
+#ifdef __WIIU__
+	/**
+	 * Wii U: keine Umrechnung nach RGBA auf der CPU. Die Bildpunkte bleiben
+	 * als Y, U und V im Decoder; der Grafikchip rechnet die Farben selbst.
+	 * Nach loadStream aufrufen. Nur fuer YUV 4:2:0.
+	 */
+	bool setRohYuv(bool an);
+	/**
+	 * Die Ebenen des zuletzt dekodierten Bildes, schon auf den sichtbaren
+	 * Ausschnitt versetzt (Breite getWidth, Hoehe getHeight; U und V halb so
+	 * gross). Gueltig bis zum naechsten Dekodieren.
+	 */
+	bool rohYuv(const byte *&y, const byte *&u, const byte *&v, int &yPitch, int &uvPitch) const;
+#endif
+
 protected:
 	void readNextPacket() override;
 
@@ -104,6 +119,10 @@ private:
 
 		bool decodePacket(ogg_packet &oggPacket);
 		void setEndOfVideo() { _endOfVideo = true; }
+#ifdef __WIIU__
+		bool setRohYuv(bool an);
+		bool rohYuv(const byte *&y, const byte *&u, const byte *&v, int &yPitch, int &uvPitch) const;
+#endif
 
 	private:
 		int _curFrame;
@@ -123,6 +142,11 @@ private:
 
 		th_dec_ctx *_theoraDecode;
 		th_pixel_fmt _theoraPixelFormat;
+#ifdef __WIIU__
+		bool _rohYuv;
+		bool _yuvDa;
+		th_ycbcr_buffer _yuv;
+#endif
 
 		void translateYUVtoRGBA(th_ycbcr_buffer &YUVBuffer);
 	};

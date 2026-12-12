@@ -255,8 +255,43 @@ Common::Rational TheoraDecoder::getFrameRate() const {
 	return Common::Rational();
 }
 
+#ifdef __WIIU__
+bool TheoraDecoder::setRohYuv(bool an) {
+	return _videoTrack && _videoTrack->setRohYuv(an);
+}
+
+bool TheoraDecoder::rohYuv(const byte *&y, const byte *&u, const byte *&v, int &yPitch, int &uvPitch) const {
+	return _videoTrack && _videoTrack->rohYuv(y, u, v, yPitch, uvPitch);
+}
+
+bool TheoraDecoder::TheoraVideoTrack::setRohYuv(bool an) {
+	// Der Shader kennt nur 4:2:0, und der Ausschnitt muss auf geraden Punkten liegen
+	if (an && (_theoraPixelFormat != TH_PF_420 || (_x & 1) || (_y & 1)))
+		return false;
+	_rohYuv = an;
+	_yuvDa = false;
+	return true;
+}
+
+bool TheoraDecoder::TheoraVideoTrack::rohYuv(const byte *&y, const byte *&u, const byte *&v,
+                                             int &yPitch, int &uvPitch) const {
+	if (!_rohYuv || !_yuvDa)
+		return false;
+	yPitch = _yuv[0].stride;
+	uvPitch = _yuv[1].stride;
+	y = _yuv[0].data + _y * yPitch + _x;
+	u = _yuv[1].data + (_y / 2) * uvPitch + _x / 2;
+	v = _yuv[2].data + (_y / 2) * _yuv[2].stride + _x / 2;
+	return _yuv[1].stride == _yuv[2].stride;
+}
+#endif
+
 TheoraDecoder::TheoraVideoTrack::TheoraVideoTrack(th_info &theoraInfo, th_setup_info *theoraSetup) {
 	_theoraDecode = th_decode_alloc(&theoraInfo, theoraSetup);
+#ifdef __WIIU__
+	_rohYuv = false;
+	_yuvDa = false;
+#endif
 
 	if (theoraInfo.pixel_fmt != TH_PF_420 && theoraInfo.pixel_fmt != TH_PF_422 && theoraInfo.pixel_fmt != TH_PF_444) {
 		error("Found unknown Theora format (must be YUV420, YUV422 or YUV444)");
@@ -264,6 +299,11 @@ TheoraDecoder::TheoraVideoTrack::TheoraVideoTrack(th_info &theoraInfo, th_setup_
 
 	int postProcessingMax;
 	th_decode_ctl(_theoraDecode, TH_DECCTL_GET_PPLEVEL_MAX, &postProcessingMax, sizeof(postProcessingMax));
+#ifdef __WIIU__
+	// Wii U: die Nachbearbeitung (Entblocken) kostet auf dem Espresso zu viel
+	// Zeit fuer Filme in 800x600; ohne sie schafft ein Kern das Bild rechtzeitig.
+	postProcessingMax = 0;
+#endif
 	th_decode_ctl(_theoraDecode, TH_DECCTL_SET_PPLEVEL, &postProcessingMax, sizeof(postProcessingMax));
 
 	_x = theoraInfo.pic_x;
@@ -312,8 +352,17 @@ bool TheoraDecoder::TheoraVideoTrack::decodePacket(ogg_packet &oggPacket) {
 		if (gotNewFrame) {
 			// Convert YUV data to RGB data
 			th_ycbcr_buffer yuv;
-			th_decode_ycbcr_out(_theoraDecode, yuv);
-			translateYUVtoRGBA(yuv);
+#ifdef __WIIU__
+			if (_rohYuv) {
+				// Nur merken; die Ebenen bleiben gueltig bis zum naechsten Paket
+				th_decode_ycbcr_out(_theoraDecode, _yuv);
+				_yuvDa = true;
+			} else
+#endif
+			{
+				th_decode_ycbcr_out(_theoraDecode, yuv);
+				translateYUVtoRGBA(yuv);
+			}
 		}
 
 		// If we have a valid granule position for this packet, use it to calculate the next

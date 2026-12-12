@@ -33,6 +33,16 @@
 
 namespace Tetraedge {
 
+#if defined(TETRAEDGE_GX2)
+// Nur Groesse und Format: die Bildpunkte eines YUV-Filmbilds liegen auf dem Chip
+static void gx2BildOhnePunkte(TeImage &img, int breit, int hoch, const Graphics::PixelFormat &format) {
+	img.w = breit;
+	img.h = hoch;
+	img.pitch = 0;
+	img.format = format;
+}
+#endif
+
 static void getRangeIntersection(float start1, float end1, float start2, float end2, float *pstart, float *pend) {
 	*pstart = MAX(start1, start2);
 	*pend = MIN(end1, end2);
@@ -105,6 +115,11 @@ bool TeTiledSurface::load(const TetraedgeFSNode &node) {
 			}
 
 			Common::SharedPtr<TePalette> nullpal;
+#if defined(TETRAEDGE_GX2)
+			if (_codec->gx2Yuv())
+				gx2BildOhnePunkte(img, _codec->width(), _codec->height(), _imgFormat);
+			else
+#endif
 			img.createImg(_codec->width(), _codec->height(), nullpal, _imgFormat, bufx, bufy);
 
 			if (_codec->update(0, img)) {
@@ -172,6 +187,13 @@ bool TeTiledSurface::onFrameAnimCurrentFrameChanged() {
 	int bufxsize = MIN(vidSize._x + 4, optimisedSize._x);
 
 	Common::SharedPtr<TePalette> nullPal;
+#if defined(TETRAEDGE_GX2)
+	// 2,3 MB anlegen und fuellen kostete hier 37 ms je Filmbild (gemessen
+	// 12.12.2026), obwohl das Bild bei YUV auf dem Chip liegt
+	if (_codec->gx2Yuv())
+		gx2BildOhnePunkte(img, vidSize._x, vidSize._y, _imgFormat);
+	else
+#endif
 	img.createImg(vidSize._x, vidSize._y, nullPal, _imgFormat, bufxsize, bufysize);
 
 	if (_codec->update(_frameAnim.lastFrameShown(), img))

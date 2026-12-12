@@ -24,6 +24,9 @@
 #define FORBIDDEN_SYMBOL_ALLOW_ALL
 
 #include "backends/fs/posix-drives/posix-drives-fs.h"
+#ifdef __WIIU__
+#include "backends/fs/posix/wiiu-vorlauf.h"
+#endif
 #include "backends/fs/posix/posix-iostream.h"
 
 #include "common/algorithm.h"
@@ -114,7 +117,16 @@ Common::SeekableReadStream *DrivePOSIXFilesystemNode::createReadStream() {
 		return Common::wrapBufferedSeekableReadStream(readStream, bufferSize, DisposeAfterUse::YES);
 	}
 
+#ifdef __WIIU__
+	// Wii U: die SD-Karte haengt beim Lesen immer wieder 150-450 ms. Grosse
+	// Dateien (Filme, Sprache, Musik) liest ein eigener Faden voraus, sobald
+	// fortlaufend gelesen wird; siehe wiiu-vorlauf.cpp (12.12.2026).
+	if (readStream && _config.bufferingMode == kBufferingModeStdio && !_config.bufferSize)
+		readStream->setBufferSize(64 * 1024);
+	return wiiuMitVorlauf(readStream, getPath());
+#else
 	return readStream;
+#endif
 }
 
 Common::SeekableWriteStream *DrivePOSIXFilesystemNode::createWriteStream(bool atomic) {

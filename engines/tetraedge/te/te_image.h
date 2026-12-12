@@ -78,6 +78,12 @@ public:
 	TeVector2s32 bufSize() const {
 		return TeVector2s32(pitch / format.bytesPerPixel, h);
 	}
+
+#ifdef __WIIU__
+	// Wii U (GX2): ein Filmbild, das als Y, U und V schon auf dem Grafikchip
+	// liegt (TeGx2YuvSatz). Die Bildpunkte dieses Bildes sind dann leer.
+	void *_gx2Yuv = nullptr;
+#endif
 };
 
 } // end namespace Tetraedge

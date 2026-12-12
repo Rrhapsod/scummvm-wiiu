@@ -28,6 +28,7 @@
 #include "tetraedge/te/te_color.h"
 #include "tetraedge/te/te_image.h"
 #include "tetraedge/te/te_signal.h"
+#include "tetraedge/te/te_gx2.h"
 
 namespace Tetraedge {
 
@@ -56,6 +57,10 @@ public:
 	virtual void setColorKeyActivated(bool val) = 0;
 	virtual void setColorKey(const TeColor &col) = 0;
 	virtual void setColorKeyTolerence(float val) = 0;
+#if defined(TETRAEDGE_GX2)
+	/** Wii U: Bilder gehen als YUV direkt auf den Grafikchip, update() braucht keine Bildpunkte */
+	virtual bool gx2Yuv() const { return false; }
+#endif
 
 private:
 	TeSignal0Param _finishedSignal;

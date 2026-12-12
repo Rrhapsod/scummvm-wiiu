@@ -65,6 +65,10 @@ private:
 	uint32 _trackingReports = 0;
 #endif
 	bool pollKeyboardEvent(Common::Event &event);
+	// Fernsteuerung fuer Messungen (11.12.2026), siehe fernLesen()
+	void fernLesen();
+	int _fernSocket = -1;
+	Common::Point _fernMaus;
 	void closeKeyboard();
 	bool _keyboardActive = false;
 	bool _keyboardWasShown = false;

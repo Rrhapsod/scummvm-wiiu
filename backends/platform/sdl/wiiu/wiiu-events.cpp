@@ -19,6 +19,7 @@
  *
  */
 
+#define FORBIDDEN_SYMBOL_ALLOW_ALL
 #include "backends/platform/sdl/wiiu/wiiu-events.h"
 #include "backends/graphics/sdl/sdl-graphics.h"
 #include "backends/platform/sdl/sdl-window.h"
@@ -26,8 +27,20 @@
 #include "common/textconsole.h"
 #include <SDL_syswm.h>
 #include <SDL_system.h>
+#include <stdio.h>
+#include <string.h>
+#include <sys/socket.h>
+#include <netinet/in.h>
+#include <arpa/inet.h>
+#include <unistd.h>
+#include <errno.h>
+#include <coreinit/debug.h>
+#include <coreinit/time.h>
+
+static int fernOeffnen();
 
 WiiUEventSource::WiiUEventSource() {
+	_fernSocket = fernOeffnen();
 	// SDL's Wii U keyboard brackets its UTF-8 submission with SYSWM events.
 	SDL_EventState(SDL_SYSWMEVENT, SDL_ENABLE);
 	SDL_SetHint("SDL_WIIU_REMOTE_POINTER", "1");
@@ -40,6 +53,8 @@ WiiUEventSource::WiiUEventSource() {
 }
 
 WiiUEventSource::~WiiUEventSource() {
+	if (_fernSocket >= 0)
+		close(_fernSocket);
 	closeKeyboard();
 	closeJoystick();
 	for (auto &controller : _controllers) {
@@ -254,8 +269,121 @@ void WiiUEventSource::setKeyboardVisible(bool visible) {
 		warning("Wii U native keyboard did not open");
 }
 
+// Fernsteuerung (11.12.2026): Claude soll Monkey 4 auf der Konsole selbst
+// bedienen und messen koennen. Nur wenn sd:/scummvm/gx2-fern existiert,
+// hoert der Bau auf UDP 4322 (weit weg von 4299, wiiload). Zeilen:
+//   maus FX FY     Zeiger hin, FX/FY als Anteil des Fensters (0..1)
+//   klick | rechts linke/rechte Taste druecken und loslassen
+//   taste NAME     esc, return, space, tab, f1, f5, oder ein Buchstabe
+//   ende           ScummVM beenden (vor jedem wiiload)
+//   ping           nur Quittung - lebt ScummVM noch?
+static int fernOeffnen() {
+	FILE *f = fopen("/vol/external01/scummvm/gx2-fern", "rb");
+	if (!f)
+		return -1;
+	fclose(f);
+	int fd = socket(AF_INET, SOCK_DGRAM, 0);
+	if (fd < 0)
+		return -1;
+	int an = 1;
+	setsockopt(fd, SOL_SOCKET, SO_NONBLOCK, &an, sizeof(an));
+	struct sockaddr_in a;
+	memset(&a, 0, sizeof(a));
+	a.sin_family = AF_INET;
+	a.sin_port = htons(4322);
+	a.sin_addr.s_addr = htonl(INADDR_ANY);
+	if (bind(fd, (struct sockaddr *)&a, sizeof(a)) < 0) {
+		close(fd);
+		return -1;
+	}
+	debug(0, "Wii U Fernsteuerung: UDP 4322 offen");
+	return fd;
+}
+
+void WiiUEventSource::fernLesen() {
+	if (_fernSocket < 0)
+		return;
+	char zeile[128];
+	for (;;) {
+		struct sockaddr_in von;
+		socklen_t vonLaenge = sizeof(von);
+		int n = recvfrom(_fernSocket, zeile, sizeof(zeile) - 1, 0, (struct sockaddr *)&von, &vonLaenge);
+		if (n < 0 && errno != EWOULDBLOCK && errno != EAGAIN) {
+			// Nach einem WLAN-Wiederverbinden war der Socket tot (keine
+			// Quittungen mehr, 11.12.2026): schliessen und neu oeffnen,
+			// hoechstens alle zwei Sekunden.
+			static OSTime zuletzt = 0;
+			OSTime jetzt = OSGetSystemTime();
+			if (OSTicksToMilliseconds(jetzt - zuletzt) > 2000) {
+				zuletzt = jetzt;
+				OSReport("GX2FERN Socket-Fehler %d, oeffne neu\n", errno);
+				close(_fernSocket);
+				_fernSocket = fernOeffnen();
+			}
+			return;
+		}
+		if (n <= 0)
+			return;
+		zeile[n] = 0;
+		OSReport("GX2FERN %s\n", zeile);
+		// Quittung an den Absender: das WLAN der Wii U verliert Pakete, und ein
+		// verlorenes "ende" vor wiiload hat die Konsole schon einmal abstuerzen
+		// lassen (11.12.2026). fern.py wiederholt, bis "ok ..." zurueckkommt.
+		{
+			char ok[140];
+			int m = snprintf(ok, sizeof(ok), "ok %s", zeile);
+			if (sendto(_fernSocket, ok, m, 0, (struct sockaddr *)&von, vonLaenge) < 0)
+				OSReport("GX2FERN Quittung nicht gesendet, Fehler %d\n", errno);
+		}
+		float fx, fy;
+		char name[32];
+		Common::Event e;
+		if (sscanf(zeile, "maus %f %f", &fx, &fy) == 2 && _graphicsManager) {
+			int w = 1280, h = 720;
+			SDL_GetWindowSize(_graphicsManager->getWindow()->getSDLWindow(), &w, &h);
+			e.type = Common::EVENT_MOUSEMOVE;
+			processMouseEvent(e, (int)(fx * w), (int)(fy * h));
+			_fernMaus = e.mouse;
+			_controllerEvents.push(e);
+		} else if (!strncmp(zeile, "klick", 5) || !strncmp(zeile, "rechts", 6)) {
+			bool links = zeile[0] == 'k';
+			e.type = links ? Common::EVENT_LBUTTONDOWN : Common::EVENT_RBUTTONDOWN;
+			e.mouse = _fernMaus;
+			_controllerEvents.push(e);
+			e.type = links ? Common::EVENT_LBUTTONUP : Common::EVENT_RBUTTONUP;
+			_controllerEvents.push(e);
+		} else if (!strncmp(zeile, "ende", 4)) {
+			// sauber beenden: zurueck ins Wii-U-Menue ueber den Weg des Programms.
+			// NICHT die Konsole einen anderen Titel starten lassen ("cos launch"):
+			// dann zeichnet SDL ohne Vordergrund weiter und COS stuerzt ab (11.12.2026).
+			e.type = Common::EVENT_QUIT;
+			_controllerEvents.push(e);
+		} else if (sscanf(zeile, "taste %31s", name) == 1) {
+			Common::KeyState k;
+			if (!strcmp(name, "esc")) k = Common::KeyState(Common::KEYCODE_ESCAPE, Common::ASCII_ESCAPE);
+			else if (!strcmp(name, "return")) k = Common::KeyState(Common::KEYCODE_RETURN, Common::ASCII_RETURN);
+			else if (!strcmp(name, "space")) k = Common::KeyState(Common::KEYCODE_SPACE, ' ');
+			else if (!strcmp(name, "tab")) k = Common::KeyState(Common::KEYCODE_TAB, Common::ASCII_TAB);
+			else if (!strcmp(name, "f1")) k = Common::KeyState(Common::KEYCODE_F1, Common::ASCII_F1);
+			else if (!strcmp(name, "f5")) k = Common::KeyState(Common::KEYCODE_F5, Common::ASCII_F5);
+			else if (!strcmp(name, "up")) k = Common::KeyState(Common::KEYCODE_UP);
+			else if (!strcmp(name, "down")) k = Common::KeyState(Common::KEYCODE_DOWN);
+			else if (!strcmp(name, "left")) k = Common::KeyState(Common::KEYCODE_LEFT);
+			else if (!strcmp(name, "right")) k = Common::KeyState(Common::KEYCODE_RIGHT);
+			else if (name[0] >= 'a' && name[0] <= 'z' && !name[1]) k = Common::KeyState((Common::KeyCode)name[0], name[0]);
+			else continue;
+			e.type = Common::EVENT_KEYDOWN;
+			e.kbd = k;
+			_controllerEvents.push(e);
+			e.type = Common::EVENT_KEYUP;
+			_controllerEvents.push(e);
+		}
+	}
+}
+
 bool WiiUEventSource::pollEvent(Common::Event &event) {
 	_nativeKeyEvent = false;
+	fernLesen();
 	if (popControllerEvent(event))
 		return true;
 	if (_graphicsManager) {

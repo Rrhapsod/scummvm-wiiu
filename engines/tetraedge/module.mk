@@ -145,6 +145,16 @@ MODULE_OBJS := \
 	metaengine.o \
 	obb_archive.o
 
+# GX2-Renderer fuer die Wii U (braucht die GX2-Schicht aus engines/grim)
+ifdef WIIU
+MODULE_OBJS += \
+	game/characters_shadow_gx2.o \
+	te/te_3d_texture_gx2.o \
+	te/te_light_gx2.o \
+	te/te_mesh_gx2.o \
+	te/te_renderer_gx2.o
+endif
+
 ifdef USE_TINYGL
 MODULE_OBJS += \
 	game/characters_shadow_tinygl.o \

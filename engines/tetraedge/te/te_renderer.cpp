@@ -29,6 +29,7 @@
 #include "tetraedge/te/te_renderer_opengl.h"
 #include "tetraedge/te/te_renderer_tinygl.h"
 #include "tetraedge/te/te_light.h"
+#include "tetraedge/te/te_renderer_gx2.h"
 
 namespace Tetraedge {
 
@@ -345,6 +346,12 @@ void TeRenderer::translate(float x, float y, float z) {
 /*static*/
 TeRenderer *TeRenderer::makeInstance() {
 	Graphics::RendererType r = g_engine->preferredRendererType();
+
+#if defined(TETRAEDGE_GX2)
+	// Wii U: GX2 statt TinyGL, ausser mit renderer=software (12.12.2026)
+	if (teGx2Aktiv())
+		return new TeRendererGX2();
+#endif
 
 #if defined(USE_OPENGL_GAME)
 	if (r == Graphics::kRendererTypeOpenGL)
