@@ -514,21 +514,37 @@ Common::KeymapArray GrimEngine::initKeymapsGrim(const char *target) {
 	act = new Action(kStandardActionMoveUp, _("Up"));
 	act->setKeyEvent(KEYCODE_UP);
 	act->addDefaultInputMapping("JOY_UP");
+#ifdef __WIIU__
+	// Wii U: Laufen auch mit dem linken Stick (Marcel, 11.12.2026)
+	act->addDefaultInputMapping("JOY_LEFT_STICK_Y-");
+#endif
 	engineKeyMap->addAction(act);
 
 	act = new Action(kStandardActionMoveDown, _("Down"));
 	act->setKeyEvent(KEYCODE_DOWN);
 	act->addDefaultInputMapping("JOY_DOWN");
+#ifdef __WIIU__
+	// Wii U: Laufen auch mit dem linken Stick (Marcel, 11.12.2026)
+	act->addDefaultInputMapping("JOY_LEFT_STICK_Y+");
+#endif
 	engineKeyMap->addAction(act);
 
 	act = new Action(kStandardActionMoveLeft, _("Left"));
 	act->setKeyEvent(KEYCODE_LEFT);
 	act->addDefaultInputMapping("JOY_LEFT");
+#ifdef __WIIU__
+	// Wii U: Laufen auch mit dem linken Stick (Marcel, 11.12.2026)
+	act->addDefaultInputMapping("JOY_LEFT_STICK_X-");
+#endif
 	engineKeyMap->addAction(act);
 
 	act = new Action(kStandardActionMoveRight, _("Right"));
 	act->setKeyEvent(KEYCODE_RIGHT);
 	act->addDefaultInputMapping("JOY_RIGHT");
+#ifdef __WIIU__
+	// Wii U: Laufen auch mit dem linken Stick (Marcel, 11.12.2026)
+	act->addDefaultInputMapping("JOY_LEFT_STICK_X+");
+#endif
 	engineKeyMap->addAction(act);
 
 	act = new Action("BRUN", _("Run"));
@@ -596,21 +612,37 @@ Common::KeymapArray GrimEngine::initKeymapsEMI(const char *target) {
 	act = new Action(kStandardActionMoveUp, _("Up"));
 	act->setKeyEvent(KEYCODE_UP);
 	act->addDefaultInputMapping("JOY_UP");
+#ifdef __WIIU__
+	// Wii U: Laufen auch mit dem linken Stick (Marcel, 11.12.2026)
+	act->addDefaultInputMapping("JOY_LEFT_STICK_Y-");
+#endif
 	engineKeyMap->addAction(act);
 
 	act = new Action(kStandardActionMoveDown, _("Down"));
 	act->setKeyEvent(KEYCODE_DOWN);
 	act->addDefaultInputMapping("JOY_DOWN");
+#ifdef __WIIU__
+	// Wii U: Laufen auch mit dem linken Stick (Marcel, 11.12.2026)
+	act->addDefaultInputMapping("JOY_LEFT_STICK_Y+");
+#endif
 	engineKeyMap->addAction(act);
 
 	act = new Action(kStandardActionMoveLeft, _("Left"));
 	act->setKeyEvent(KEYCODE_LEFT);
 	act->addDefaultInputMapping("JOY_LEFT");
+#ifdef __WIIU__
+	// Wii U: Laufen auch mit dem linken Stick (Marcel, 11.12.2026)
+	act->addDefaultInputMapping("JOY_LEFT_STICK_X-");
+#endif
 	engineKeyMap->addAction(act);
 
 	act = new Action(kStandardActionMoveRight, _("Right"));
 	act->setKeyEvent(KEYCODE_RIGHT);
 	act->addDefaultInputMapping("JOY_RIGHT");
+#ifdef __WIIU__
+	// Wii U: Laufen auch mit dem linken Stick (Marcel, 11.12.2026)
+	act->addDefaultInputMapping("JOY_LEFT_STICK_X+");
+#endif
 	engineKeyMap->addAction(act);
 
 	// I18N: Cycle means rotate through
