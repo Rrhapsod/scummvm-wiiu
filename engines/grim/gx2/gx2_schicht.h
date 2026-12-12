@@ -88,6 +88,8 @@ public:
 	void *_gruppe;                // WHBGfxShaderGroup
 	int _texOrt;                  // Ort des Samplers "tex", -1 wenn keiner
 	int _zOrt;                    // Ort des Samplers "texZBuf" (Grim), -1 wenn keiner
+	int _uOrt;                    // Orte der Sampler "texU" und "texV" (Filme in YUV), -1 wenn keiner
+	int _vOrt;
 	struct Wert {
 		const char *name;
 		const char *zeiger;       // zuletzt gereichte Adresse des Namens
@@ -134,6 +136,7 @@ struct Zustand {
 	GX2StencilFunction stencilBestanden;  // fuer alle drei Faelle gleich, wie in Grim
 	uint8 stencilRef;
 	bool farbeSchreiben;
+	bool alphaWieGl;       // Alpha wie glBlendFuncSeparate(.., ONE, ONE_MINUS_SRC_ALPHA) (Syberia)
 };
 
 /** Der Grafikbaustein - es gibt genau einen */
@@ -159,11 +162,41 @@ public:
 	void textur(const Textur *t) { _textur = t; }
 	/** zweite Textur: das Tiefenbild des Hintergrunds fuer Grim-Figuren */
 	void texturZ(const Textur *t) { _texturZ = t; }
+	/** Farbebenen U und V eines Filmbilds (Y liegt in textur) */
+	void texturUV(const Textur *u, const Textur *v) { _texturU = u; _texturV = v; }
 	void puffer(uint32 nr, const void *daten, uint32 groesse, uint32 schritt);
 	void zeichne(GX2PrimitiveMode art, uint32 zahl, uint32 erste = 0);
 	void zeichneIdx(GX2PrimitiveMode art, uint32 zahl, const uint16 *idx);
 
 	void loeschen(bool farbe, bool tiefe, bool stencil, uint8 stencilWert = 0xff);
+
+	// ---- fuer den Festfunktions-Nachbau der Syberia-Engine (12.12.2026)
+	/** Farbe, mit der loeschen() den Farbpuffer fuellt (Grim: immer 0) */
+	void loeschFarbe(float r, float g, float b, float a);
+	/** Sichtfenster in Bildpunkten des aktuellen Ziels, y von oben */
+	void sicht(int x, int y, int w, int h);
+	/** Schere (glScissor), y von oben; aus = ganzes Ziel */
+	void schere(bool an, int x, int y, int w, int h);
+	int zielBreit() const;
+	int zielHoch() const;
+	/**
+	 * Zweites Zeichenziel mit eigener Tiefe (Schattenbild). Liefert es als
+	 * Textur zum Lesen; compMap waehlt die Kanaele (0x00000003 = R,R,R,A
+	 * wie GL_LUMINANCE_ALPHA).
+	 */
+	Textur *nebenzielAnlegen(int breit, int hoch, uint32 compMap);
+	void nebenzielWeg();
+	/** zwischen Haupt- und Nebenziel wechseln; zurueck macht das Bild lesbar */
+	void ziel(bool neben);
+	bool imNebenziel() const { return _neben; }
+	/** Ausschnitt des aktuellen Ziels (y von oben) an den Anfang einer Textur kopieren */
+	void kopiere(Textur *t, int x, int y, int w, int h);
+	/** Inhalt einer Textur lesen, RGBA, Zeilen in Speicherfolge, dicht */
+	bool texturLesen(const Textur *t, uint8 *rgba);
+	/** fertiges Bild ueber SDL zeigen (Umweg: zurueckholen, umrechnen) */
+	void nachSdl();
+	/** fertiges Bild direkt oder (Bildschirmtastatur offen) ueber SDL zeigen */
+	void bildFertig();
 
 	// ---- Speicher
 	/** Platz im Ring fuer dieses Bild (64-Byte-ausgerichtet); kopiert daten hinein */
@@ -176,7 +209,8 @@ public:
 
 	Textur *texturRGBA(const uint8 *rgba, int breit, int hoch, bool wiederholen, bool glatt);
 	/** fuer Filmbilder; bpp 4 = RGBA8, bpp 2 = RGB565 wie der Schirm (R in den hohen Bits) */
-	Textur *texturLinear(int breit, int hoch, int bpp = 4);
+	/** bpp 1: eine Ebene (R8), etwa Y, U oder V eines Filmbilds */
+	Textur *texturLinear(int breit, int hoch, int bpp = 4, bool glatt = false);
 	void texturSchreiben(Textur *t, const uint8 *rgba, int breit, int hoch, int pitchBytes);
 	void texturWeg(Textur *t);
 	/** Stelle vor dem Schreiben sicher, dass der Chip sie nicht mehr liest */
@@ -216,6 +250,8 @@ private:
 	Programm *_prog, *_progGeladen;
 	const Textur *_textur;
 	const Textur *_texturZ;
+	const Textur *_texturU;
+	const Textur *_texturV;
 	void texturenBinden();
 
 	uint8 *_ring;
@@ -225,6 +261,15 @@ private:
 	struct Frei { void *p; uint32 groesse; };
 	Frei *_frei;
 	uint32 _anzahlFrei, _maxFrei, _freiBytes;
+
+	void sichtSetzen();
+	void *_nebenFarbe, *_nebenTiefe;
+	Textur *_nebenTextur;
+	bool _neben;
+	int _sx, _sy, _sw, _sh;
+	bool _schereAn;
+	int _scx, _scy, _scw, _sch;
+	float _lf[4];
 
 	struct Nachholen { void *p; uint32 groesse; GX2InvalidateMode art; };
 	Nachholen _nachholen[64];

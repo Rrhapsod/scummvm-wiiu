@@ -24,16 +24,61 @@
 #include "video/theora_decoder.h"
 
 #include "tetraedge/te/te_theora.h"
+#if defined(TETRAEDGE_GX2)
+#include "engines/grim/gx2/gx2_schicht.h"
+#include "tetraedge/te/te_3d_texture_gx2.h"
+#endif
 
 namespace Tetraedge {
 
 TeTheora::TeTheora() : _hitEnd(false) {
 	_decoder = new Video::TheoraDecoder();
+#if defined(TETRAEDGE_GX2)
+	_rohYuv = false;
+	_yuvSatz[0] = _yuvSatz[1] = nullptr;
+	_yuvNaechster = 0;
+#endif
 }
 
 TeTheora::~TeTheora() {
+#if defined(TETRAEDGE_GX2)
+	yuvSaetzeWeg();
+#endif
 	delete _decoder;
 }
+
+#if defined(TETRAEDGE_GX2)
+void TeTheora::yuvSaetzeWeg() {
+	for (int i = 0; i < 2; i++) {
+		teGx2YuvLassen(_yuvSatz[i]);
+		_yuvSatz[i] = nullptr;
+	}
+}
+
+bool TeTheora::yuvHochladen(TeImage &imgout) {
+	const byte *y, *u, *v;
+	int yPitch, uvPitch;
+	if (!_decoder->rohYuv(y, u, v, yPitch, uvPitch))
+		return false;
+	const int breit = _decoder->getWidth(), hoch = _decoder->getHeight();
+	TeGx2YuvSatz *&satz = _yuvSatz[_yuvNaechster];
+	if (satz && (satz->breit != breit || satz->hoch != hoch)) {
+		teGx2YuvLassen(satz);
+		satz = nullptr;
+	}
+	if (!satz)
+		satz = teGx2YuvNeu(breit, hoch);
+	if (!satz)
+		return false;
+	// texturSchreiben wartet, falls der Chip diesen Satz noch zeigt
+	Grim::Gx2::g_schicht.texturSchreiben(satz->ebene[0], y, breit, hoch, yPitch);
+	Grim::Gx2::g_schicht.texturSchreiben(satz->ebene[1], u, breit / 2, hoch / 2, uvPitch);
+	Grim::Gx2::g_schicht.texturSchreiben(satz->ebene[2], v, breit / 2, hoch / 2, uvPitch);
+	imgout._gx2Yuv = satz;
+	_yuvNaechster ^= 1;
+	return true;
+}
+#endif
 
 /*static*/
 bool TeTheora::matchExtension(const Common::String &extn) {
@@ -45,6 +90,10 @@ bool TeTheora::load(const TetraedgeFSNode &node) {
 	if (!_decoder->loadStream(node.createReadStream()))
 		return false;
 	_decoder->setOutputPixelFormat(Graphics::PixelFormat::createFormatRGBA32());
+#if defined(TETRAEDGE_GX2)
+	// Die Farben rechnet der Grafikchip; bei anderen Formaten als 4:2:0 wie bisher
+	_rohYuv = teGx2Aktiv() && _decoder->setRohYuv(true);
+#endif
 	return true;
 }
 
@@ -111,6 +160,24 @@ bool TeTheora::update(uint i, TeImage &imgout) {
 		_decoder->start();
 	}
 
+#if defined(TETRAEDGE_GX2)
+	if (_rohYuv) {
+		// Wie unten, nur ohne RGBA: dekodiert wird jedes Bild, auf den Chip
+		// kommt allein das letzte
+		const int vorher = _decoder->getCurFrame();
+		while (_decoder->getCurFrame() <= (int)i && !_decoder->endOfVideo())
+			_decoder->decodeNextFrame();
+		_hitEnd = _decoder->endOfVideo();
+		if (_decoder->getCurFrame() != vorher)
+			return yuvHochladen(imgout);
+		if (_hitEnd && _loadedNode.exists()) {
+			load(_loadedNode);
+			_decoder->decodeNextFrame();
+			return yuvHochladen(imgout);
+		}
+		return false;
+	}
+#endif
 	const Graphics::Surface *frame = nullptr;
 	while (_decoder->getCurFrame() <= (int)i && !_decoder->endOfVideo())
 		frame = _decoder->decodeNextFrame();

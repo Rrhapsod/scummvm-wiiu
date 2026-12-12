@@ -25,6 +25,7 @@
 #include "tetraedge/te/te_3d_texture_tinygl.h"
 #include "tetraedge/te/te_resource_manager.h"
 #include "tetraedge/te/te_renderer.h"
+#include "tetraedge/te/te_3d_texture_gx2.h"
 
 namespace Tetraedge {
 
@@ -106,6 +107,12 @@ TeVector2s32 Te3DTexture::optimisedSize(const TeVector2s32 &size) {
 /*static*/
 Te3DTexture *Te3DTexture::makeInstance() {
 	Graphics::RendererType r = g_engine->preferredRendererType();
+
+#if defined(TETRAEDGE_GX2)
+	// Wii U: GX2 statt TinyGL, ausser mit renderer=software (12.12.2026)
+	if (teGx2Aktiv())
+		return new Te3DTextureGX2();
+#endif
 
 #if defined(USE_OPENGL_GAME)
 	if (r == Graphics::kRendererTypeOpenGL)

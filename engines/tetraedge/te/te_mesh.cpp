@@ -26,6 +26,7 @@
 #include "tetraedge/te/te_mesh_opengl.h"
 #include "tetraedge/te/te_mesh_tinygl.h"
 #include "tetraedge/te/te_material.h"
+#include "tetraedge/te/te_mesh_gx2.h"
 
 namespace Tetraedge {
 
@@ -234,6 +235,12 @@ void TeMesh::updateTo(const Common::Array<TeMatrix4x4> *matricies1, const Common
 /*static*/
 TeMesh *TeMesh::makeInstance() {
 	Graphics::RendererType r = g_engine->preferredRendererType();
+
+#if defined(TETRAEDGE_GX2)
+	// Wii U: GX2 statt TinyGL, ausser mit renderer=software (12.12.2026)
+	if (teGx2Aktiv())
+		return new TeMeshGX2();
+#endif
 
 #if defined(USE_OPENGL_GAME)
 	if (r == Graphics::kRendererTypeOpenGL)

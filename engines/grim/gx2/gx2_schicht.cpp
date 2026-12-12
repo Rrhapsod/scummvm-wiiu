@@ -31,6 +31,8 @@
 #include "common/config-manager.h"
 #include "common/debug.h"
 #include "common/textconsole.h"
+#include "common/system.h"
+#include "graphics/surface.h"
 
 #include <SDL.h>
 #include <coreinit/cache.h>
@@ -102,6 +104,8 @@ Programm *Programm::laden(const char *name, const uint8 *gsh, const Merkmal *mer
 	p->_gruppe = g;
 	p->_texOrt = -1;
 	p->_zOrt = -1;
+	p->_uOrt = -1;
+	p->_vOrt = -1;
 	p->_anzahlFehlt = 0;
 	p->_geaendert = true;
 	p->_eckenMax = p->_punkteMax = 0;
@@ -139,6 +143,10 @@ Programm *Programm::laden(const char *name, const uint8 *gsh, const Merkmal *mer
 			p->_texOrt = (int)g->pixelShader->samplerVars[i].location;
 		else if (!strcmp(g->pixelShader->samplerVars[i].name, "texZBuf"))
 			p->_zOrt = (int)g->pixelShader->samplerVars[i].location;
+		else if (!strcmp(g->pixelShader->samplerVars[i].name, "texU"))
+			p->_uOrt = (int)g->pixelShader->samplerVars[i].location;
+		else if (!strcmp(g->pixelShader->samplerVars[i].name, "texV"))
+			p->_vOrt = (int)g->pixelShader->samplerVars[i].location;
 	p->_ecken = new float[p->_eckenMax + 4]();
 	p->_punkte = new float[p->_punkteMax + 4]();
 	return p;
@@ -226,6 +234,7 @@ bool Schicht::starten(int breit, int hoch) {
 	_prog = _progGeladen = nullptr;
 	_textur = nullptr;
 	_texturZ = nullptr;
+	_texturU = _texturV = nullptr;
 	_wartezaehler = 1;
 	_zeichnungen = 0;
 	_anzahlNachholen = 0;
@@ -243,6 +252,15 @@ bool Schicht::starten(int breit, int hoch) {
 	z.stencilBestanden = GX2_STENCIL_FUNCTION_KEEP;
 	z.farbeSchreiben = true;
 	_zustandAlt = true;
+	_nebenFarbe = _nebenTiefe = nullptr;
+	_nebenTextur = nullptr;
+	_neben = false;
+	_sx = _sy = 0;
+	_sw = breit;
+	_sh = hoch;
+	_schereAn = false;
+	_scx = _scy = _scw = _sch = 0;
+	_lf[0] = _lf[1] = _lf[2] = _lf[3] = 0.0f;
 
 	// 4 MB Ring: Sprites, Text, Grundformen und die je Bild neu gerechneten
 	// Ecken der Figuren. Laeuft er ueber, wird gewartet und neu begonnen.
@@ -327,6 +345,7 @@ bool Schicht::starten(int breit, int hoch) {
 }
 
 void Schicht::beenden() {
+	nebenzielWeg();
 	SDL_DelEventWatch(vordergrundBeobachter, nullptr);
 	if (s_vorne && s_kontextDa)
 		GX2DrawDone();
@@ -354,10 +373,9 @@ bool Schicht::fassen() {
 	if (_gefasst)
 		return true;
 	GX2SetContextState(_kontext);
-	GX2SetColorBuffer((GX2ColorBuffer *)_farbe, GX2_RENDER_TARGET_0);
-	GX2SetDepthBuffer((GX2DepthBuffer *)_tiefe);
-	GX2SetViewport(0, 0, (float)_breit, (float)_hoch, 0.0f, 1.0f);
-	GX2SetScissor(0, 0, _breit, _hoch);
+	GX2SetColorBuffer((GX2ColorBuffer *)(_neben ? _nebenFarbe : _farbe), GX2_RENDER_TARGET_0);
+	GX2SetDepthBuffer((GX2DepthBuffer *)(_neben ? _nebenTiefe : _tiefe));
+	sichtSetzen();
 	GX2SetShaderMode(GX2_SHADER_MODE_UNIFORM_REGISTER);
 	GX2SetLineWidth(1.0f);
 	_gefasst = true;
@@ -404,8 +422,9 @@ void Schicht::zustandSetzen() {
 	GX2SetCullOnlyControl(z.vorneCW ? GX2_FRONT_FACE_CW : GX2_FRONT_FACE_CCW, FALSE, z.kehren);
 	GX2SetBlendControl(GX2_RENDER_TARGET_0, GX2_BLEND_MODE_SRC_ALPHA,
 	                   z.mischart == kMischenAddiert ? GX2_BLEND_MODE_ONE : GX2_BLEND_MODE_INV_SRC_ALPHA,
-	                   GX2_BLEND_COMBINE_MODE_ADD, FALSE,
-	                   GX2_BLEND_MODE_ONE, GX2_BLEND_MODE_ZERO, GX2_BLEND_COMBINE_MODE_ADD);
+	                   GX2_BLEND_COMBINE_MODE_ADD, z.alphaWieGl ? TRUE : FALSE,
+	                   GX2_BLEND_MODE_ONE, z.alphaWieGl ? GX2_BLEND_MODE_INV_SRC_ALPHA : GX2_BLEND_MODE_ZERO,
+	                   GX2_BLEND_COMBINE_MODE_ADD);
 	GX2SetColorControl(GX2_LOGIC_OP_COPY, z.mischen ? 1 : 0, FALSE, z.farbeSchreiben ? TRUE : FALSE);
 	_zustandAlt = false;
 }
@@ -448,6 +467,16 @@ void Schicht::texturenBinden() {
 		GX2SetPixelSampler(&_texturZ->sampler, _prog->_zOrt);
 		const_cast<Textur *>(_texturZ)->benutzt = _wartezaehler;
 	}
+	if (_texturU && _prog->_uOrt >= 0) {
+		GX2SetPixelTexture(&_texturU->tex, _prog->_uOrt);
+		GX2SetPixelSampler(&_texturU->sampler, _prog->_uOrt);
+		const_cast<Textur *>(_texturU)->benutzt = _wartezaehler;
+	}
+	if (_texturV && _prog->_vOrt >= 0) {
+		GX2SetPixelTexture(&_texturV->tex, _prog->_vOrt);
+		GX2SetPixelSampler(&_texturV->sampler, _prog->_vOrt);
+		const_cast<Textur *>(_texturV)->benutzt = _wartezaehler;
+	}
 }
 
 void Schicht::zeichne(GX2PrimitiveMode art, uint32 zahl, uint32 erste) {
@@ -475,9 +504,9 @@ void Schicht::zeichneIdx(GX2PrimitiveMode art, uint32 zahl, const uint16 *idx) {
 void Schicht::loeschen(bool farbe, bool tiefe, bool stencil, uint8 stencilWert) {
 	if (!fassen())
 		return;
-	GX2DepthBuffer *db = (GX2DepthBuffer *)_tiefe;
+	GX2DepthBuffer *db = (GX2DepthBuffer *)(_neben ? _nebenTiefe : _tiefe);
 	if (farbe)
-		GX2ClearColor((GX2ColorBuffer *)_farbe, 0.0f, 0.0f, 0.0f, 0.0f);
+		GX2ClearColor((GX2ColorBuffer *)(_neben ? _nebenFarbe : _farbe), _lf[0], _lf[1], _lf[2], _lf[3]);
 	if (tiefe || stencil) {
 		int art = (tiefe ? GX2_CLEAR_FLAGS_DEPTH : 0) | (stencil ? GX2_CLEAR_FLAGS_STENCIL : 0);
 		db->stencilClear = stencilWert;
@@ -649,19 +678,21 @@ Textur *Schicht::texturRGBA(const uint8 *rgba, int breit, int hoch, bool wiederh
 	return t;
 }
 
-Textur *Schicht::texturLinear(int breit, int hoch, int bpp) {
+Textur *Schicht::texturLinear(int breit, int hoch, int bpp, bool glatt) {
 	Textur *t = new Textur;
 	memset(t, 0, sizeof(*t));
 	GX2Surface &s = t->tex.surface;
 	// RGB565 als UNORM_R5_G6_B5. Gemessen am 11.12.2026: der Chip will die
 	// 16-Bit-Werte byteweise gedreht (texturSchreiben) und hat Rot dann unten.
 	flaecheVorbereiten(s, breit, hoch, GX2_TILE_MODE_LINEAR_ALIGNED,
+	                   bpp == 1 ? GX2_SURFACE_FORMAT_UNORM_R8 :
 	                   bpp == 2 ? GX2_SURFACE_FORMAT_UNORM_R5_G6_B5 : GX2_SURFACE_FORMAT_UNORM_R8_G8_B8_A8);
 	t->tex.viewNumSlices = 1;
 	t->tex.viewNumMips = 1;
 	// Nach dem Byte-Tausch in texturSchreiben liest der Chip Rot aus den
 	// unteren Bits: Rot und Blau vertauscht zuordnen (gesehen: blaues Gesicht).
-	t->tex.compMap = bpp == 2 ? 0x02010003 : 0x00010203;
+	// Eine Ebene (bpp 1) in allen vier Kanaelen
+	t->tex.compMap = bpp == 1 ? 0x00000000 : bpp == 2 ? 0x02010003 : 0x00010203;
 	t->linear = true;
 	t->bpp = bpp;
 	s.image = memalign(s.alignment, s.imageSize);
@@ -672,7 +703,7 @@ Textur *Schicht::texturLinear(int breit, int hoch, int bpp) {
 	memset(s.image, 0, s.imageSize);
 	cache(s.image, s.imageSize, GX2_INVALIDATE_MODE_TEXTURE);
 	GX2InitTextureRegs(&t->tex);
-	samplerSetzen(t, false, false);
+	samplerSetzen(t, false, glatt);
 	return t;
 }
 
@@ -715,6 +746,10 @@ void Schicht::texturWeg(Textur *t) {
 		_textur = nullptr;
 	if (_texturZ == t)
 		_texturZ = nullptr;
+	if (_texturU == t)
+		_texturU = nullptr;
+	if (_texturV == t)
+		_texturV = nullptr;
 	spaeterFrei(t->tex.surface.image, t->tex.surface.imageSize);
 	delete t;
 }
@@ -775,6 +810,266 @@ Textur *Schicht::bildAlsTextur() {
 	GX2InitTextureRegs(&t->tex);
 	samplerSetzen(t, false, true);
 	return t;
+}
+
+// ---------------------------------------------------------------- fuer Syberia (tetraedge)
+
+void Schicht::loeschFarbe(float r, float g, float b, float a) {
+	_lf[0] = r;
+	_lf[1] = g;
+	_lf[2] = b;
+	_lf[3] = a;
+}
+
+int Schicht::zielBreit() const {
+	if (_neben && _nebenFarbe)
+		return ((GX2ColorBuffer *)_nebenFarbe)->surface.width;
+	return _breit;
+}
+
+int Schicht::zielHoch() const {
+	if (_neben && _nebenFarbe)
+		return ((GX2ColorBuffer *)_nebenFarbe)->surface.height;
+	return _hoch;
+}
+
+void Schicht::sichtSetzen() {
+	int zb = zielBreit(), zh = zielHoch();
+	GX2SetViewport((float)_sx, (float)_sy, (float)_sw, (float)_sh, 0.0f, 1.0f);
+	int x0 = 0, y0 = 0, x1 = zb, y1 = zh;
+	if (_schereAn) {
+		x0 = MAX(0, _scx);
+		y0 = MAX(0, _scy);
+		x1 = MIN(zb, _scx + _scw);
+		y1 = MIN(zh, _scy + _sch);
+		if (x1 < x0) x1 = x0;
+		if (y1 < y0) y1 = y0;
+	}
+	// Die Schere schneidet immer auch am Sichtfenster ab: GL zeichnet nie
+	// ausserhalb des Ziels, GX2 schuetzt Bildpunkte jenseits davon nicht.
+	GX2SetScissor(x0, y0, x1 - x0, y1 - y0);
+}
+
+void Schicht::sicht(int x, int y, int w, int h) {
+	if (x == _sx && y == _sy && w == _sw && h == _sh)
+		return;
+	_sx = x;
+	_sy = y;
+	_sw = w;
+	_sh = h;
+	if (_gefasst)
+		sichtSetzen();
+}
+
+void Schicht::schere(bool an, int x, int y, int w, int h) {
+	if (an == _schereAn && (!an || (x == _scx && y == _scy && w == _scw && h == _sch)))
+		return;
+	_schereAn = an;
+	_scx = x;
+	_scy = y;
+	_scw = w;
+	_sch = h;
+	if (_gefasst)
+		sichtSetzen();
+}
+
+Textur *Schicht::nebenzielAnlegen(int breit, int hoch, uint32 compMap) {
+	nebenzielWeg();
+	GX2ColorBuffer *cb = new GX2ColorBuffer;
+	memset(cb, 0, sizeof(*cb));
+	cb->surface.use = (GX2SurfaceUse)(GX2_SURFACE_USE_TEXTURE | GX2_SURFACE_USE_COLOR_BUFFER);
+	cb->surface.dim = GX2_SURFACE_DIM_TEXTURE_2D;
+	cb->surface.width = breit;
+	cb->surface.height = hoch;
+	cb->surface.depth = 1;
+	cb->surface.mipLevels = 1;
+	cb->surface.format = GX2_SURFACE_FORMAT_UNORM_R8_G8_B8_A8;
+	cb->surface.aa = GX2_AA_MODE1X;
+	cb->surface.tileMode = GX2_TILE_MODE_DEFAULT;
+	cb->viewNumSlices = 1;
+	GX2CalcSurfaceSizeAndAlignment(&cb->surface);
+	GX2InitColorBufferRegs(cb);
+	cb->surface.image = memalign(cb->surface.alignment, cb->surface.imageSize);
+
+	GX2DepthBuffer *db = new GX2DepthBuffer;
+	memset(db, 0, sizeof(*db));
+	db->surface.use = GX2_SURFACE_USE_DEPTH_BUFFER;
+	db->surface.dim = GX2_SURFACE_DIM_TEXTURE_2D;
+	db->surface.width = breit;
+	db->surface.height = hoch;
+	db->surface.depth = 1;
+	db->surface.mipLevels = 1;
+	db->surface.format = GX2_SURFACE_FORMAT_FLOAT_D24_S8;
+	db->surface.aa = GX2_AA_MODE1X;
+	db->surface.tileMode = GX2_TILE_MODE_DEFAULT;
+	db->viewNumSlices = 1;
+	db->depthClear = 1.0f;
+	db->stencilClear = 0xff;
+	GX2CalcSurfaceSizeAndAlignment(&db->surface);
+	GX2InitDepthBufferRegs(db);
+	db->surface.image = memalign(db->surface.alignment, db->surface.imageSize);
+	if (!cb->surface.image || !db->surface.image) {
+		free(cb->surface.image);
+		free(db->surface.image);
+		delete cb;
+		delete db;
+		warning("GX2: kein Speicher fuer ein Nebenziel %dx%d", breit, hoch);
+		return nullptr;
+	}
+	memset(cb->surface.image, 0, cb->surface.imageSize);
+	DCFlushRange(cb->surface.image, cb->surface.imageSize);
+	GX2Invalidate(GX2_INVALIDATE_MODE_CPU, cb->surface.image, cb->surface.imageSize);
+	GX2Invalidate(GX2_INVALIDATE_MODE_CPU, db->surface.image, db->surface.imageSize);
+	_nebenFarbe = cb;
+	_nebenTiefe = db;
+
+	Textur *t = new Textur;
+	memset(t, 0, sizeof(*t));
+	t->tex.surface = cb->surface;
+	t->tex.viewNumSlices = 1;
+	t->tex.viewNumMips = 1;
+	t->tex.compMap = compMap;
+	t->bpp = 4;
+	GX2InitTextureRegs(&t->tex);
+	samplerSetzen(t, false, true);
+	_nebenTextur = t;
+	OSReport("GX2: Nebenziel %dx%d angelegt\n", breit, hoch);
+	return t;
+}
+
+void Schicht::nebenzielWeg() {
+	if (_neben)
+		ziel(false);
+	if (!_nebenFarbe)
+		return;
+	GX2ColorBuffer *cb = (GX2ColorBuffer *)_nebenFarbe;
+	GX2DepthBuffer *db = (GX2DepthBuffer *)_nebenTiefe;
+	if (_textur == _nebenTextur)
+		_textur = nullptr;
+	// Bilder sofort frei, die Hueller erst mit ihnen: der Chip liest bis zum Warten
+	spaeterFrei(cb->surface.image, cb->surface.imageSize);
+	spaeterFrei(db->surface.image, db->surface.imageSize);
+	delete cb;
+	delete db;
+	delete _nebenTextur;
+	_nebenFarbe = _nebenTiefe = nullptr;
+	_nebenTextur = nullptr;
+}
+
+void Schicht::ziel(bool neben) {
+	if (neben && !_nebenFarbe)
+		return;
+	if (neben == _neben)
+		return;
+	if (_neben && fassen()) {
+		// fertig gezeichnet: Farbpuffer aus dem Zwischenspeicher, als Textur lesbar
+		GX2ColorBuffer *cb = (GX2ColorBuffer *)_nebenFarbe;
+		GX2Invalidate(GX2_INVALIDATE_MODE_COLOR_BUFFER, cb->surface.image, cb->surface.imageSize);
+		GX2Invalidate(GX2_INVALIDATE_MODE_TEXTURE, cb->surface.image, cb->surface.imageSize);
+	}
+	_neben = neben;
+	_gefasst = false;
+	fassen();
+}
+
+void Schicht::kopiere(Textur *t, int x, int y, int w, int h) {
+	if (!t || !fassen())
+		return;
+	GX2Surface *q = &((GX2ColorBuffer *)(_neben ? _nebenFarbe : _farbe))->surface;
+	GX2Surface *z = &t->tex.surface;
+	int x0 = MAX(0, x), y0 = MAX(0, y);
+	int x1 = MIN((int)q->width, x + w), y1 = MIN((int)q->height, y + h);
+	x1 = MIN(x1, x0 + (int)z->width);
+	y1 = MIN(y1, y0 + (int)z->height);
+	if (x1 <= x0 || y1 <= y0)
+		return;
+	GX2Invalidate(GX2_INVALIDATE_MODE_COLOR_BUFFER, q->image, q->imageSize);
+	GX2Rect r;
+	r.left = x0;
+	r.top = y0;
+	r.right = x1;
+	r.bottom = y1;
+	GX2Point p;
+	p.x = x0 - x;
+	p.y = y0 - y;
+	GX2CopySurfaceEx(q, 0, 0, z, 0, 0, 1, &r, &p);
+	GX2Invalidate(GX2_INVALIDATE_MODE_TEXTURE, z->image, z->imageSize);
+	// GX2CopySurface dreht am Zustand: neu fassen
+	_gefasst = false;
+	fassen();
+}
+
+bool Schicht::texturLesen(const Textur *t, uint8 *rgba) {
+	if (!t || !fassen())
+		return false;
+	const GX2Surface *q = &t->tex.surface;
+	GX2Surface lin;
+	flaecheVorbereiten(lin, q->width, q->height, GX2_TILE_MODE_LINEAR_ALIGNED);
+	lin.image = memalign(lin.alignment, lin.imageSize);
+	if (!lin.image)
+		return false;
+	GX2Invalidate(GX2_INVALIDATE_MODE_CPU, lin.image, lin.imageSize);
+	GX2CopySurface(q, 0, 0, &lin, 0, 0);
+	_gefasst = false;
+	warten();
+	DCInvalidateRange(lin.image, lin.imageSize);
+	for (uint32 y = 0; y < q->height; y++)
+		memcpy(rgba + (size_t)y * q->width * 4, (uint8 *)lin.image + (size_t)y * lin.pitch * 4, q->width * 4);
+	free(lin.image);
+	return true;
+}
+
+void Schicht::nachSdl() {
+	if (!vorne()) {
+		loslassen();
+		return;
+	}
+	uint32 pitch = 0;
+	const uint8 *bild = bildHolen(pitch);
+	Graphics::Surface *s = bild ? g_system->lockScreen() : nullptr;
+	if (s) {
+		int b = MIN<int>(s->w, _breit), h = MIN<int>(s->h, _hoch);
+		const Graphics::PixelFormat &f = s->format;
+		if (f.bytesPerPixel == 2 && f.rShift == 11 && f.gShift == 5 && f.bShift == 0 && f.rLoss == 3 && f.gLoss == 2) {
+			for (int y = 0; y < h; y++) {
+				const uint32 *q = (const uint32 *)(bild + (size_t)y * pitch * 4);
+				uint16 *z = (uint16 *)s->getBasePtr(0, y);
+				for (int x = 0; x < b; x++) {
+					uint32 p = q[x];
+					z[x] = (uint16)(((p >> 16) & 0xF800) | ((p >> 13) & 0x07E0) | ((p >> 11) & 0x001F));
+				}
+			}
+		} else {
+			for (int y = 0; y < h; y++) {
+				const uint8 *q = bild + (size_t)y * pitch * 4;
+				for (int x = 0; x < b; x++, q += 4) {
+					uint32 c = f.RGBToColor(q[0], q[1], q[2]);
+					if (f.bytesPerPixel == 2)
+						*(uint16 *)s->getBasePtr(x, y) = (uint16)c;
+					else if (f.bytesPerPixel == 4)
+						*(uint32 *)s->getBasePtr(x, y) = c;
+				}
+			}
+		}
+		g_system->unlockScreen();
+	}
+	g_system->updateScreen();
+	loslassen();
+}
+
+void Schicht::bildFertig() {
+	if (!vorne()) {
+		loslassen();
+		return;
+	}
+	SDL_Window *w = SDL_GetWindowFromID(1);
+	bool direkt = !ConfMan.hasKey("gx2_direkt") || ConfMan.getBool("gx2_direkt");
+	if (!direkt || (w && SDL_IsScreenKeyboardShown(w))) {
+		nachSdl();
+		return;
+	}
+	uint32 flags = w ? SDL_GetWindowFlags(w) : 0;
+	zeigen(!(flags & SDL_WINDOW_WIIU_GAMEPAD_ONLY), !(flags & SDL_WINDOW_WIIU_TV_ONLY));
 }
 
 } // End of namespace Gx2

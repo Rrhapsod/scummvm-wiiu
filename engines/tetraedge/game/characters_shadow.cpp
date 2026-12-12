@@ -27,6 +27,7 @@
 #include "tetraedge/te/te_light.h"
 #include "tetraedge/te/te_renderer.h"
 #include "tetraedge/te/te_3d_texture.h"
+#include "tetraedge/game/characters_shadow_gx2.h"
 
 
 namespace Tetraedge {
@@ -86,6 +87,12 @@ void CharactersShadow::destroy() {
 /*static*/
 CharactersShadow *CharactersShadow::makeInstance() {
 	Graphics::RendererType r = g_engine->preferredRendererType();
+
+#if defined(TETRAEDGE_GX2)
+	// Wii U: GX2 statt TinyGL, ausser mit renderer=software (12.12.2026)
+	if (teGx2Aktiv())
+		return new CharactersShadowGX2();
+#endif
 
 #if defined(USE_OPENGL_GAME)
 	if (r == Graphics::kRendererTypeOpenGL)

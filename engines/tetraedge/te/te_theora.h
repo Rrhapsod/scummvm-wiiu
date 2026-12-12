@@ -24,6 +24,7 @@
 
 #include "common/str.h"
 #include "tetraedge/te/te_i_codec.h"
+#include "tetraedge/te/te_gx2.h"
 
 namespace Video {
 class TheoraDecoder;
@@ -55,6 +56,9 @@ public:
 	virtual void setColorKeyActivated(bool val) override;
 	virtual void setColorKey(const TeColor &col) override;
 	virtual void setColorKeyTolerence(float val) override;
+#if defined(TETRAEDGE_GX2)
+	virtual bool gx2Yuv() const override { return _rohYuv; }
+#endif
 
 	static bool matchExtension(const Common::String &extn);
 
@@ -63,6 +67,16 @@ private:
 
 	TetraedgeFSNode _loadedNode;
 	bool _hitEnd;
+
+#if defined(TETRAEDGE_GX2)
+	// Wii U: Bilder als YUV direkt auf den Grafikchip, zwei Saetze im Wechsel,
+	// damit die CPU nie auf ein Bild wartet, das der Chip noch zeigt
+	bool yuvHochladen(TeImage &imgout);
+	void yuvSaetzeWeg();
+	bool _rohYuv;
+	struct TeGx2YuvSatz *_yuvSatz[2];
+	int _yuvNaechster;
+#endif
 
 };
 

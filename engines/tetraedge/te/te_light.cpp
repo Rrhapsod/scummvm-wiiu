@@ -29,6 +29,7 @@
 #include "tetraedge/te/te_color.h"
 #include "tetraedge/te/te_quaternion.h"
 #include "tetraedge/te/te_vector3f32.h"
+#include "tetraedge/te/te_light_gx2.h"
 
 namespace Tetraedge {
 
@@ -96,6 +97,12 @@ void TeLight::correctAttenuation() {
 /*static*/
 TeLight *TeLight::makeInstance() {
 	Graphics::RendererType r = g_engine->preferredRendererType();
+
+#if defined(TETRAEDGE_GX2)
+	// Wii U: GX2 statt TinyGL, ausser mit renderer=software (12.12.2026)
+	if (teGx2Aktiv())
+		return new TeLightGX2();
+#endif
 
 #if defined(USE_OPENGL_GAME)
 	if (r == Graphics::kRendererTypeOpenGL)
