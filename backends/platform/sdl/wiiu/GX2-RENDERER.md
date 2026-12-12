@@ -1,22 +1,29 @@
-# GX2 renderer for the Grim engine (Escape from Monkey Island)
+# GX2 renderer for the Grim engine (Grim Fandango, Escape from Monkey Island)
 
 A hardware renderer for the GrimE engine on the Wii U. It is written by
-retro-modern.net (11.12.2026) and is based on this port (0.9.0). With TinyGL,
-EMI renders on the CPU and is not playable. The GX2 renderer draws the same
-scenes on the GPU.
+retro-modern.net (11./12.12.2026) and is based on this port (0.9.0). With
+TinyGL, both games render on the CPU and EMI is not playable. The GX2 renderer
+draws the same scenes on the GPU.
 
-| Scene (EMI, German) | TinyGL | GX2 |
+| Scene | TinyGL | GX2 |
 |---|---|---|
-| Ship deck, first playable scene | 3 fps (flip 295 ms) | 60 fps, vsync-bound (draw 6.5 ms) |
-| Bink cutscenes | ~36 fps | ~60 fps |
+| EMI (German), ship deck, first playable scene | 3 fps (flip 295 ms) | 60 fps, vsync-bound (draw 6.5 ms) |
+| EMI Bink cutscenes | ~36 fps | ~60 fps |
+| Grim Fandango (German CD), Manny's office | - | 60 fps, vsync-bound (draw 1.2 ms) |
+| Grim Fandango SMUSH cutscenes | - | 60 fps, no stalls (see "SD card") |
 
 Measured on a retail Wii U (Aroma). The picture was compared against TinyGL on
 a capture card.
 
 ## Scope
 
-* Only `GType_MONKEY4` uses GX2. Grim Fandango stays on TinyGL, because the
-  Grim-only paths (meshes, z-buffer bitmaps, iris) are empty stubs.
+* Grim Fandango and EMI use GX2: meshes, z-buffer bitmaps (cached, uploaded
+  only when they change), iris, dimming, TTF text.
+* Grim Fandango Remastered runs, but ScummVM's support for it is incomplete
+  upstream (hotspots, overlays, `GetTextObjectDimensions` and the button hints
+  are stubs; the hints overlap with the OpenGL renderer on a PC as well). The
+  original CD version is the one to play. Its 1080p Theora movies are too
+  slow for the Wii U CPU; 640x360 re-encodes play at ~55 fps.
 * `renderer=software` in the game's config selects TinyGL as before.
 * Options in the ini, for comparisons only:
   * `gx2_direkt=false` presents through SDL instead of directly.
@@ -40,9 +47,36 @@ a capture card.
   conversion and three 600 KB CPU copies.
 * Before the ScummVM menu opens (`pauseEngineIntern`), the current frame goes
   once through SDL, so the overlay has a valid background.
+* While the Wii U software keyboard is open (GamePad minus, "Display
+  keyboard"), frames go through SDL: SDL draws the keyboard only in its own
+  RenderPresent. With the direct present it stayed invisible but took all
+  input, and the game seemed frozen.
 * Bink frames are RGB565 (the screen format), uploaded as `UNORM_R5_G6_B5`. The
   GPU expects the 16-bit values byte-swapped, and red then sits in the low
   bits, so the compMap is B,G,R,A.
+
+## SD card (all engines)
+
+Measured in the Grim Fandango intro on a retail Wii U:
+
+* Reads from the SD card stall for 150-450 ms every few hundred KB, even when
+  reading sequentially. `backends/fs/posix/wiiu-vorlauf.cpp` wraps streams of
+  files over 8 MB: once 128 KB have been read sequentially, a thread reads up
+  to 4 MB ahead. Small reads (models, textures) stay direct. Read streams on
+  the drives node also get a 64 KB stdio buffer instead of newlib's 1 KB.
+* Grim Fandango's scripts log every dialog line to `grimdialog.htm` in the
+  save folder; `appendto` reads and rewrites the whole file each time. On the
+  SD card each open took ~450 ms and froze the picture during speech. On the
+  Wii U the log lives in memory (`engines/grim/lua/liolib.cpp`): it is read
+  from the card once when the game starts, written back when a game is saved
+  and on exit, and `readfrom` serves it from memory, so "Dialog log" in the
+  in-game menu works.
+
+## Controls (Grim Fandango and EMI)
+
+* The left stick walks, like the D-pad.
+* The in-game menu (F1) is on the GamePad's **L** in Grim Fandango.
+  `JOY_GUIDE` would be HOME, which belongs to the system.
 
 ## Background safety (all engines)
 
