@@ -15,6 +15,7 @@
 #define FORBIDDEN_SYMBOL_EXCEPTION_exit
 
 #include "common/savefile.h"
+#include "common/memstream.h"
 #include "common/fs.h"
 #include "common/system.h"
 
@@ -203,6 +204,24 @@ static void io_readfrom() {
 	}
 }
 
+#ifdef __WIIU__
+// Wii U: Das Spiel schreibt bei jeder gesprochenen Zeile ein Gespraechs-
+// protokoll (grimdialog.htm) in den Spielstand-Ordner. Jedes Oeffnen kostet
+// auf der SD-Karte rund 450 ms, und so lange steht das Bild (gemessen im
+// Vorspann, 12.12.2026). Das Protokoll braucht niemand: es landet nur noch im
+// Speicher und wird beim Schliessen verworfen.
+static bool wiiuNurImSpeicher(const Common::String &name) {
+	return name.equalsIgnoreCase("grimdialog.htm");
+}
+
+static void wiiuSpeicherDatei(const Common::String &name) {
+	LuaFile *current = new LuaFile();
+	current->_out = new Common::MemoryWriteStreamDynamic(DisposeAfterUse::YES);
+	current->_filename = name;
+	setreturn(addfile(current), FOUTPUT);
+}
+#endif
+
 static void io_writeto() {
 	lua_Object f = lua_getparam(FIRSTARG);
 	if (f == LUA_NOOBJECT) {
@@ -220,6 +239,12 @@ static void io_writeto() {
 		setreturn(id, FOUTPUT);
 	} else {
 		Common::String s = Common::lastPathComponent(luaL_check_string(FIRSTARG), '\\');
+#ifdef __WIIU__
+		if (wiiuNurImSpeicher(s)) {
+			wiiuSpeicherDatei(s);
+			return;
+		}
+#endif
 		LuaFile *current;
 		Common::WriteStream *outFile = nullptr;
 		Common::SaveFileManager *saveFileMan = g_system->getSavefileManager();
@@ -237,6 +262,12 @@ static void io_writeto() {
 
 static void io_appendto() {
 	Common::String s = Common::lastPathComponent(luaL_check_string(FIRSTARG), '\\');
+#ifdef __WIIU__
+	if (wiiuNurImSpeicher(s)) {
+		wiiuSpeicherDatei(s);
+		return;
+	}
+#endif
 	Common::SeekableReadStream *inFile = nullptr;
 	Common::SaveFileManager *saveFileMan = g_system->getSavefileManager();
 	inFile = saveFileMan->openForLoading(s);
