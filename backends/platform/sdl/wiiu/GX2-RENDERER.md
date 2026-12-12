@@ -1,4 +1,4 @@
-# GX2 renderer for the Grim engine (Grim Fandango, Escape from Monkey Island)
+# GX2 renderers for the Grim engine (Grim Fandango, Escape from Monkey Island) and the Tetraedge engine (Syberia, Syberia II)
 
 A hardware renderer for the GrimE engine on the Wii U. It is written by
 retro-modern.net (11./12.12.2026) and is based on this port (0.9.0). With
@@ -15,6 +15,20 @@ draws the same scenes on the GPU.
 Measured on a retail Wii U (Aroma). The picture was compared against TinyGL on
 a capture card.
 
+The Tetraedge engine has a GX2 renderer too (12.12.2026):
+
+| Scene | TinyGL | GX2 |
+|---|---|---|
+| Syberia (Mac, German), main menu with its 1024x576 Theora background | 0.1-1 fps | 18 fps |
+| Syberia intro cutscene (800x432, 30 fps Theora) | - | 27 fps, movie in real time |
+| Syberia, inn lobby (first scene) | - | 33 fps |
+| Syberia II main menu | - | ~50 fps |
+| Syberia II intro cutscene (800x432, 25 fps) | - | 25 fps, movie in real time |
+| Syberia II, train carriage (first scene) | - | 39 fps |
+
+The engine itself waits 10 ms per frame (`TetraedgeEngine::run`), so its
+frame rates stay below 60 fps even when nothing else is busy.
+
 ## Scope
 
 * Grim Fandango and EMI use GX2: meshes, z-buffer bitmaps (cached, uploaded
@@ -30,7 +44,33 @@ a capture card.
   * `gx2_kacheln=false` keeps textures linear instead of tiling them.
   * `gx2_film32=true` decodes Bink frames as RGBA32 instead of RGB565.
 
-## How it works
+## How it works (Tetraedge: Syberia, Syberia II)
+
+* `engines/tetraedge/te/*_gx2.{h,cpp}` and `game/characters_shadow_gx2.*`
+  mirror the OpenGL classes (`TeRendererOpenGL`, `TeMeshOpenGL`,
+  `Te3DTextureOpenGL`, `TeLightOpenGL`, `CharactersShadowOpenGL`). The
+  factories pick them on the Wii U unless `renderer=software` is set.
+* The engine uses fixed-function OpenGL 1.x. The renderer keeps that state on
+  the CPU (matrices, eight lights, material, texture environment, alpha test,
+  texgen) and hands it to one shader pair (`te/gx2/shader/te.vert`, `te.frag`)
+  that does the GL lighting per vertex. It reuses the GX2 layer from the Grim
+  renderer, so it needs `ENABLE_GRIM` (`te/te_gx2.h`).
+* The character shadow is drawn into a separate 720x720 target (the frame
+  buffer is only 800x600) and projected with texgen, as with GL.
+* Textures copied from the frame buffer have row 0 at the top; the shader
+  flips them.
+* Theora movies: the decoder hands over the Y, U and V planes
+  (`TheoraDecoder::setRohYuv`), TeTheora uploads them to three R8 textures
+  (two sets in turn), and the shader does the BT.601 conversion. On the CPU,
+  the RGBA conversion alone cost 21 ms per 1024x576 frame. TeTiledSurface no
+  longer allocates and clears a 2.3 MB image per movie frame for these
+  movies (37 ms).
+* On the Wii U, Theora's post-processing (deblocking) is off for all engines:
+  it doubled the decode time (46 instead of 21 ms per 1024x576 frame).
+* Not ported: `copyCurrentRender` with an offset and partial texture updates
+  (`Te3DTexture::update` with an offset). Both print a warning once.
+
+## How it works (Grim)
 
 * `engines/grim/gfx_gx2.{h,cpp}` is a line-by-line port of `GfxOpenGLS`, using
   the same shaders.
@@ -96,12 +136,14 @@ commands while in the background.
   `klick`, `rechts`, `taste NAME`, `ping`, `ende`. Every command is
   acknowledged with `ok ...`.
 * The system log shows `GX2MESS` lines (fps, draw/flip/lua time) and `GX2BILD`
-  lines.
+  lines; for the Tetraedge engine `TEGX2` lines (fps, draw and present time).
 
 ## Building
 
-The build is the same as for this port; the renderer is compiled whenever
-`WIIU` is set (`engines/grim/module.mk`). The side-by-side release
+The build is the same as for this port; the renderers are compiled whenever
+`WIIU` is set (`engines/grim/module.mk`, `engines/tetraedge/module.mk`). The
+Tetraedge shaders are compiled with `engines/tetraedge/te/gx2/shader_bauen.sh`
+(CafeGLSL) and embedded in `gx2_te_shader.h`. The side-by-side release
 (`ScummVM-GX2.wuhb`) uses its own `scummvm-gx2.ini` and `scummvm-gx2.log`, so
 it can be installed next to the regular ScummVM. Save games are shared.
 
