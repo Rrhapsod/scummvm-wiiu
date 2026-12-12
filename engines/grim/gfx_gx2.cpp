@@ -475,7 +475,7 @@ void GfxGX2::flipBuffer(bool opportunistic) {
 		_zJetzt.clear();
 		_zGleich = true;
 	}
-	if (opportunistic && direkt()) {
+	if (opportunistic && direkt() && !tastaturOffen()) {
 		// SDL hat nichts Neues zu zeigen; sein updateScreen wuerde nur ein
 		// altes Bild ueber unseres legen.
 		return;
@@ -486,7 +486,16 @@ void GfxGX2::flipBuffer(bool opportunistic) {
 		_g.loslassen();
 		return;
 	}
-	bildZeigen(direkt());
+	bildZeigen(direkt() && !tastaturOffen());
+}
+
+// Die Bildschirmtastatur der Wii U (Taste -, "Display keyboard") zeichnet SDL
+// nur in seinem eigenen Present. Am direkten Weg vorbei blieb sie unsichtbar,
+// fing aber alle Eingaben ab - das Spiel schien zu haengen (12.12.2026).
+// Solange sie offen ist, geht das Bild deshalb ueber SDL.
+bool GfxGX2::tastaturOffen() {
+	SDL_Window *w = SDL_GetWindowFromID(1);
+	return w && SDL_IsScreenKeyboardShown(w);
 }
 
 void GfxGX2::bildZeigen(bool ohneSdl) {

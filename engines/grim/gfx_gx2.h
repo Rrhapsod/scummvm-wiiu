@@ -155,6 +155,7 @@ public:
 private:
 	void drawGenericPrimitive(const float *vertices, uint32 numVertices, const PrimitiveObject *primitive);
 	void bildZeigen(bool ohneSdl);
+	static bool tastaturOffen();
 	void prepareMovieFrameInnen(Graphics::Surface *frame);
 	void drawDepthBitmap(int bitmapId, int x, int y, int w, int h, const char *data);
 	void bildschirmViereck(Gx2::Programm *prog, const Gx2::Textur *t, float x0, float y0, float x1, float y1,
