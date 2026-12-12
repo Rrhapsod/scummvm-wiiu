@@ -217,7 +217,15 @@ GrimEngine::GrimEngine(OSystem *syst, uint32 gameFlags, GrimGameType gameType, C
 	_commentary = nullptr;
 }
 
+#ifdef __WIIU__
+void wiiuProtokollLaden();   // lua/liolib.cpp
+void wiiuProtokollSichern();
+#endif
+
 GrimEngine::~GrimEngine() {
+#ifdef __WIIU__
+	wiiuProtokollSichern();
+#endif
 	delete[] _controlsEnabled;
 	delete[] _controlsState;
 	delete[] _joyAxisPosition;
@@ -594,6 +602,10 @@ Common::KeymapArray GrimEngine::initKeymapsGrim(const char *target) {
 	act = new Action("GMNU", _("Menu"));
 	act->setKeyEvent(KeyState(KEYCODE_F1));
 	act->addDefaultInputMapping("JOY_GUIDE");
+#ifdef __WIIU__
+	// JOY_GUIDE waere HOME, und das gehoert dem System: Menue auf L
+	act->addDefaultInputMapping("JOY_LEFT_SHOULDER");
+#endif
 	engineKeyMap->addAction(act);
 
 	act = new Action("PAUSE", _("Pause"));
@@ -1059,6 +1071,9 @@ void GrimEngine::doFlip() {
 }
 
 void GrimEngine::mainLoop() {
+#ifdef __WIIU__
+	wiiuProtokollLaden();
+#endif
 	_movieTime = 0;
 	_frameTime = 0;
 	_frameStart = g_system->getMillis();
@@ -1468,6 +1483,9 @@ void GrimEngine::storeSaveGameImage(SaveGame *state) {
 
 void GrimEngine::savegameSave() {
 	debug(2, "GrimEngine::savegameSave() started.");
+#ifdef __WIIU__
+	wiiuProtokollSichern();
+#endif
 	_savegameSaveRequest = false;
 	Common::String filename;
 	if (_savegameFileName.size() == 0) {

@@ -168,6 +168,82 @@ static int32 addfile(LuaFile *f) {
 	return s_id;
 }
 
+#ifdef __WIIU__
+// Wii U: Das Spiel schreibt bei jeder gesprochenen Zeile ein Gespraechs-
+// protokoll (grimdialog.htm) in den Spielstand-Ordner. appendto liest dabei
+// die ganze Datei und schreibt sie neu; jedes Oeffnen kostet auf der SD-Karte
+// rund 450 ms, und so lange steht das Bild (gemessen im Vorspann, 12.12.2026).
+// Das Protokoll lebt deshalb im Speicher: beim Start einmal von der Karte
+// gelesen, beim Speichern eines Spielstands und beim Beenden zurueckgeschrieben.
+// readfrom liefert es aus dem Speicher, damit "Dialogprotokoll lesen" im
+// Spielmenue weiter funktioniert.
+static Common::Array<byte> s_wiiuProtokoll;
+static bool s_wiiuProtokollDa = false;
+
+void wiiuProtokollLaden() {
+	if (s_wiiuProtokollDa)
+		return;
+	s_wiiuProtokollDa = true;
+	s_wiiuProtokoll.clear();
+	Common::SeekableReadStream *in = g_system->getSavefileManager()->openForLoading("grimdialog.htm");
+	if (!in)
+		return;
+	s_wiiuProtokoll.resize(in->size());
+	if (in->size())
+		in->read(s_wiiuProtokoll.data(), in->size());
+	delete in;
+}
+
+void wiiuProtokollSichern() {
+	if (!s_wiiuProtokollDa)
+		return;
+	Common::OutSaveFile *out = g_system->getSavefileManager()->openForSaving("grimdialog.htm", false);
+	if (!out)
+		return;
+	if (s_wiiuProtokoll.size())
+		out->write(s_wiiuProtokoll.data(), s_wiiuProtokoll.size());
+	out->finalize();
+	delete out;
+}
+
+class WiiuProtokollStrom : public Common::WriteStream {
+public:
+	uint32 write(const void *dataPtr, uint32 dataSize) override {
+		const uint alt = s_wiiuProtokoll.size();
+		s_wiiuProtokoll.resize(alt + dataSize);
+		if (dataSize)
+			memcpy(s_wiiuProtokoll.data() + alt, dataPtr, dataSize);
+		return dataSize;
+	}
+	int64 pos() const override { return s_wiiuProtokoll.size(); }
+};
+
+static bool wiiuNurImSpeicher(const Common::String &name) {
+	return name.equalsIgnoreCase("grimdialog.htm");
+}
+
+static void wiiuSpeicherDatei(const Common::String &name, bool anhaengen) {
+	if (anhaengen) {
+		wiiuProtokollLaden();
+	} else {
+		s_wiiuProtokoll.clear();
+		s_wiiuProtokollDa = true;
+	}
+	LuaFile *current = new LuaFile();
+	current->_out = new WiiuProtokollStrom();
+	current->_filename = name;
+	setreturn(addfile(current), FOUTPUT);
+}
+
+static Common::SeekableReadStream *wiiuSpeicherLesen() {
+	wiiuProtokollLaden();
+	byte *kopie = (byte *)malloc(s_wiiuProtokoll.size() + 1);
+	if (s_wiiuProtokoll.size())
+		memcpy(kopie, s_wiiuProtokoll.data(), s_wiiuProtokoll.size());
+	return new Common::MemoryReadStream(kopie, s_wiiuProtokoll.size(), DisposeAfterUse::YES);
+}
+#endif
+
 static void io_readfrom() {
 	lua_Object f = lua_getparam(FIRSTARG);
 	if (f == LUA_NOOBJECT) {
@@ -188,6 +264,11 @@ static void io_readfrom() {
 		Common::String fileName = Common::lastPathComponent(s, '\\');
 		Common::SeekableReadStream *inFile = nullptr;
 		Common::SaveFileManager *saveFileMan = g_system->getSavefileManager();
+#ifdef __WIIU__
+		if (wiiuNurImSpeicher(fileName))
+			inFile = wiiuSpeicherLesen();
+		else
+#endif
 		inFile = saveFileMan->openForLoading(fileName);
 		if (!inFile) {
 			inFile = g_resourceloader->openNewStreamFile(s);
@@ -204,23 +285,6 @@ static void io_readfrom() {
 	}
 }
 
-#ifdef __WIIU__
-// Wii U: Das Spiel schreibt bei jeder gesprochenen Zeile ein Gespraechs-
-// protokoll (grimdialog.htm) in den Spielstand-Ordner. Jedes Oeffnen kostet
-// auf der SD-Karte rund 450 ms, und so lange steht das Bild (gemessen im
-// Vorspann, 12.12.2026). Das Protokoll braucht niemand: es landet nur noch im
-// Speicher und wird beim Schliessen verworfen.
-static bool wiiuNurImSpeicher(const Common::String &name) {
-	return name.equalsIgnoreCase("grimdialog.htm");
-}
-
-static void wiiuSpeicherDatei(const Common::String &name) {
-	LuaFile *current = new LuaFile();
-	current->_out = new Common::MemoryWriteStreamDynamic(DisposeAfterUse::YES);
-	current->_filename = name;
-	setreturn(addfile(current), FOUTPUT);
-}
-#endif
 
 static void io_writeto() {
 	lua_Object f = lua_getparam(FIRSTARG);
@@ -241,7 +305,7 @@ static void io_writeto() {
 		Common::String s = Common::lastPathComponent(luaL_check_string(FIRSTARG), '\\');
 #ifdef __WIIU__
 		if (wiiuNurImSpeicher(s)) {
-			wiiuSpeicherDatei(s);
+			wiiuSpeicherDatei(s, false);
 			return;
 		}
 #endif
@@ -264,7 +328,7 @@ static void io_appendto() {
 	Common::String s = Common::lastPathComponent(luaL_check_string(FIRSTARG), '\\');
 #ifdef __WIIU__
 	if (wiiuNurImSpeicher(s)) {
-		wiiuSpeicherDatei(s);
+		wiiuSpeicherDatei(s, true);
 		return;
 	}
 #endif
