@@ -1548,36 +1548,16 @@ void GfxGX2::createTextObject(TextObject *text) {
 		td->color = color;
 		td->zahlZeilen = numLines;
 		td->zeilen = new Textur *[MAX(numLines, 1)];
-		float *ecken = new float[MAX(numLines, 1) * 16];
 		for (int i = 0; i < numLines; i++) {
 			Graphics::Surface surface;
 			f->render(surface, text->getLines()[i], format, blackColor, whiteColor, 0);
 			td->zeilen[i] = surface.w > 0 ? _g.texturRGBA((const uint8 *)surface.getPixels(), surface.w, surface.h, false, false) : nullptr;
-
-			float width = f->getKernedStringLength(text->getLines()[i]);
-			float height = f->getKernedHeight();
-			float x = text->getLineX(i);
-			float y = text->getLineY(i);
-			float sw, sh;
-			if (text->getCoords() == 2 || text->getCoords() == 1) {
-				sw = 1920.0f; sh = 1080.0f;
-			} else if (text->getCoords() == 0) {
-				sw = (float)_gameWidth; sh = (float)_gameHeight;
-			} else {
-				sw = (float)_screenWidth; sh = (float)_screenHeight;
-			}
-			float x0 = x / sw, y0 = y / sh, x1 = (x + width) / sw, y1 = (y + height) / sh;
-			float viereck[] = {
-				x0, y0, 0.0f, 0.0f,
-				x1, y0, 1.0f, 0.0f,
-				x1, y1, 1.0f, 1.0f,
-				x0, y1, 0.0f, 1.0f,
-			};
-			memcpy(ecken + i * 16, viereck, sizeof(viereck));
 			surface.free();
 		}
-		td->zeilenEcken = numLines ? (float *)_g.dauer(ecken, numLines * 16 * sizeof(float)) : nullptr;
-		delete[] ecken;
+		// Die Lage rechnet erst drawTextObject aus, wie GfxOpenGL: das Spiel
+		// verschiebt Texte nach dem Anlegen (Knopfhinweise im Inventar der
+		// Remastered-Fassung lagen sonst alle auf einem Fleck, 11.12.2026).
+		td->zeilenEcken = nullptr;
 		text->setUserData(td);
 		return;
 	}
@@ -1651,11 +1631,34 @@ void GfxGX2::drawTextObject(const TextObject *text) {
 		_g.zustandGeaendert();
 		_textProgram->wert3("color", td->color.getRed() / 255.0f, td->color.getGreen() / 255.0f, td->color.getBlue() / 255.0f);
 		_g.programm(_textProgram);
-		for (int i = 0; i < td->zahlZeilen; i++) {
+		const Font *f = text->getFont();
+		float sw, sh;
+		if (text->getCoords() == 2 || text->getCoords() == 1) {
+			sw = 1920.0f; sh = 1080.0f;
+		} else if (text->getCoords() == 0) {
+			sw = (float)_gameWidth; sh = (float)_gameHeight;
+		} else {
+			sw = (float)_screenWidth; sh = (float)_screenHeight;
+		}
+		for (int i = 0; i < td->zahlZeilen && i < text->getNumLines(); i++) {
 			if (!td->zeilen[i])
 				continue;
+			float width = f->getKernedStringLength(text->getLines()[i]);
+			float height = f->getKernedHeight();
+			float x = text->getLineX(i);
+			float y = text->getLineY(i);
+			float x0 = x / sw, y0 = y / sh, x1 = (x + width) / sw, y1 = (y + height) / sh;
+			float viereck[] = {
+				x0, y0, 0.0f, 0.0f,
+				x1, y0, 1.0f, 0.0f,
+				x1, y1, 1.0f, 1.0f,
+				x0, y1, 0.0f, 1.0f,
+			};
+			void *p = _g.ring(viereck, sizeof(viereck));
+			if (!p)
+				continue;
 			_g.textur(td->zeilen[i]);
-			_g.puffer(0, td->zeilenEcken + i * 16, 64, 16);
+			_g.puffer(0, p, sizeof(viereck), 16);
 			_g.zeichneIdx(GX2_PRIMITIVE_MODE_TRIANGLES, 6, _quadEBO);
 		}
 		_g.z.tiefeTest = true;
@@ -1687,7 +1690,6 @@ void GfxGX2::destroyTextObject(TextObject *text) {
 		for (int i = 0; i < td->zahlZeilen; i++)
 			_g.texturWeg(td->zeilen[i]);
 		delete[] td->zeilen;
-		_g.dauerWeg(td->zeilenEcken);
 	}
 	text->setUserData(nullptr);
 	delete td;
