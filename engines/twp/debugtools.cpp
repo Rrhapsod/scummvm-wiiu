@@ -243,7 +243,7 @@ static void drawStack() {
 	ImGui::Begin("Stack", &_state->_showStack);
 	ImGui::BeginChild("ScrollingRegion");
 	SQInteger size = sq_gettop(g_twp->getVm());
-	ImGui::Text("size: %lld", size);
+	ImGui::Text("size: " _PRINT_INT_FMT, size);
 	HSQOBJECT obj;
 	for (SQInteger i = 1; i < size; i++) {
 		sq_getstackobj(g_twp->getVm(), -i, &obj);
@@ -366,7 +366,7 @@ static void drawGeneral() {
 	SQInteger size = sq_gettop(g_twp->getVm());
 	ImGui::TextColored(gray, "Stack:");
 	ImGui::SameLine();
-	ImGui::Text("%lld", size);
+	ImGui::Text(_PRINT_INT_FMT, size);
 	ImGui::TextColored(gray, "Cutscene:");
 	ImGui::SameLine();
 	if (g_twp->_cutscene) {

@@ -260,7 +260,7 @@ void Object::trig(const Common::String &name) {
 		(void)sqgetf(sqrootTbl(g_twp->getVm()), name.substr(1), id);
 		Common::SharedPtr<SoundDefinition> sound = sqsounddef(id);
 		if (!sound)
-			warning("Cannot trig sound '%s', sound not found (id=%lld, %s)", name.c_str(), id, _key.c_str());
+			warning("Cannot trig sound '%s', sound not found (id=" _PRINT_INT_FMT ", %s)", name.c_str(), id, _key.c_str());
 		else
 			g_twp->_audio->play(sound, Audio::Mixer::SoundType::kPlainSoundType);
 	}

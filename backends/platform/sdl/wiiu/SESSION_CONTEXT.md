@@ -1,8 +1,88 @@
 # Wii U port — start here in a new chat
 
-Last verified locally: **2026-11-26**. This is a compact handoff, not the full
+Last verified locally: **2026-12-16**. This is a compact handoff, not the full
 conversation or proof that every earlier test still applies. Recheck Git/files
 before acting; the current user request takes precedence over old next steps.
+
+## 1.0.0 prepared for my commit, 2026-12-16
+
+I confirmed physical startup on Aroma with the corrected candidate
+`7a89a796`. My December 16 SD log shows FAT on /dev/usb01, The Neverhood
+(Windows, English) and successful shutdown. The final WUHB `fd6f0ed3`
+has the release version string. I checked the launcher, Uninvited demo,
+in-game menu and clean exit in Cemu 2.6. The exact release still needs
+physical testing. RPX outside Aroma and online services remain unverified.
+
+Release files, checksums, source tree ID and my publishing guide are in
+`work/releases/1.0.0/`. See RELEASE-1.0.0.md, plan §66 and
+`work/logs/release-1.0.0/`. Use build-1.0.0.sh with the parity SDK.
+The earlier build-release.sh is for 0.9.0. At preparation, wiiu-aroma-port
+was at 9be6c099 with the release changes staged. I handle the commit,
+push, v1.0.0 tag and publication. Check Git before inferring release status.
+
+## 1.0.0 startup update, 2026-12-15
+
+I reported 160-2200 on immediate physical launch of WUHB `c7a54cc2`.
+The SD hash matched and the last log was from November 25. The RPX needed
+78.47 MiB for text and temporary tables against the 64 MiB MochaPayload
+code budget. This is a likely cause. The new package moves three RELA
+tables to loader data, reducing that estimate to 60.21 MiB. It retains
+the same ELF, 113 engine families, controller and USB fixes, and debug support.
+
+The corrected candidate is `work/candidates/1.0.0-loader-20261215/`
+(WUHB `7a89a796`, ZIP `85f38c5e`). Only the WUHB was replaced on SD with
+my approval. Readback matched. Loader tests, Cemu launcher, remapping
+and Uninvited passed. See plan §65 and
+`work/logs/loader-20261215/`. I previously played on the November 25
+Stark build in `work/candidates/0.9.0-stark-20261125/` (WUHB `b24d976a`).
+
+## 1.0.0 remapping update, 2026-12-15
+
+The preceding test package is `work/candidates/1.0.0-keymaps-20261215/`
+(WUHB `c7a54cc2`, ZIP `f20b2cf8`). All 719 data files match the USB
+candidate. Wii U keymap capture no longer opens the native keyboard.
+I verified capture, timeout, persistence and ordinary text input in Cemu
+2.6 using an Eye of the Beholder DOS profile without the game. In the
+Uninvited demo, a per-game ZL click and a global debugger binding worked.
+I also verified `debuglevel=0` and `-d` on 0.9.0. See README.md, plan §64
+and `work/logs/keymaps-20261215/`. Hardware and actual EOB play are pending.
+
+## 1.0.0 USB detection update, 2026-12-15
+
+The previous test package is in `work/candidates/1.0.0-usb-20261215/`.
+ZIP SHA-256 starts with `d6bb1a87`, WUHB with `e24eaaec`. Owners of the
+December 10 candidate can replace just `wiiu/apps/ScummVM.wuhb`. Every
+game resource in the ZIP matches that candidate. The port tries a full
+FAT mount on usb01 and then usb02, using one stable `usb:/` alias and
+enabling writes only after mount success. Host tests passed both orders
+and save replacement on temporary disk images. Cemu opened the launcher
+and Uninvited from SD. A real WFS plus FAT32 pair still needs testing
+in both orders. See plan §63 and `work/logs/usb-20261215/`.
+
+## 1.0.0 desktop engine candidate, 2026-12-10
+
+I built the 113 runtime families in the 2026.4.0 PC comparison, validated
+their linked symbols and 126 detection plugins, 24 subengine switches and all
+51 desktop resource entries. The local candidate ZIP lives under
+`work/candidates/1.0.0/`. Its BUILD-INFO records Git, SDK, ELF, RPX, WUHB and
+ZIP hashes. The December 10 ZIP starts with `8fe3b6b8`. Its WUHB starts
+with `f18c25d5`. All 720 runtime files match the private test SD byte-for-byte.
+The preceding `e023ada9` WUHB showed the Stark modal with mods enabled and
+TinyGL selected. The corrected WUHB reached the TLJ title in the same scenario.
+It also drew the Gemini Rue menu, a Grim Fandango scene and the Uninvited
+Macintosh demo title and game windows. The Wintermute 3D demo reached its
+menu and a separate debug scene run drew the Warehouse. The RUNTIME-TESTS.txt
+next to the ZIP identifies the screenshots and limitations. The MacBinary
+parser regression suite passed on the host. Shadowgate still needs game data
+from a supported edition for a direct test.
+
+The isolated SDK is `r51-wut1.9.1-sdl2.32.7-parity-1.0.0`. Audio speech
+samples, a rendered OpenGL triangle and a reliable ENet loopback were tested
+with separate PowerPC probes in Cemu. See [the test notes](TEST-1.0.0.md) and
+`work/logs/parity-1.0.0/` for evidence and limits. Physical-console startup,
+3D speed, TLS and the browser overlay remain pending. Keep 0.9.0 as the
+hardware-tested release. The two full build trees are 0.9.0 and 1.0.0. The
+0.8.0 compatibility link resolves to archived packaging inputs.
 
 ## Workspace and reading map
 
@@ -29,7 +109,7 @@ Paths below are relative to the **outer workspace** unless marked checkout:
 | Older build packages after cleanup | `work/archives/builds-pruned-20261026/` |
 | Native input and regression tests | checkout `backends/platform/sdl/wiiu/tests/` |
 | SDK source/install and archived logs | shared `../sdk/sources/`, `../sdk/current/`, `../sdk/backups/`; project `work/logs/`; old SDK/source paths are compatibility links |
-| VS Code in the shared `wiiu-dev` folder | `../.vscode/settings.json` selects `work/build-scummvm-wiiu-0.9.0-test-20261124/compile_commands.json` for the 2,539 candidate translation units. The editor commands undefine Linux, Unix and i386 host macros added by C/C++ 1.35.6, so SDL selects the PowerPC endian definitions. |
+| VS Code in the shared `wiiu-dev` folder | `../.vscode/settings.json` selects `work/build-scummvm-wiiu-1.0.0/compile_commands.json` with 9,405 compilation entries. PowerPC syntax checks passed for both Wii U backend files, both shader files, HPL1, TwinE and TWP. An automatic configure run preserved the selected SDK profile and generated the same configuration as the application build. |
 
 Plan sections: 26–27 renderer freeze; 28 Xeen/data/compatibility; 29–32 Curse
 audio and QFG4 loading; 33 text editing/Vorbis; 34 controller keyboard;
@@ -590,10 +670,33 @@ See outer plan §55 for the RPX comparison and pending A/B result.
   release tag; the official upstream tag was fetched locally for integration.
   Detailed evidence: plan section 43 and `work/logs/upstream-2026.4.0-*`.
 
+## Shared SDK r51 update — 2026-10-21
+
+- Shared default now selects `sdk/versions/r51-wut1.9.1-sdl2.32.7-local`:
+  devkitPPC r51/GCC 16.2.0, binutils 2.47.20260726 and newlib 4.6.0.
+  WUT/SDL/zlib/JPEG/MP3/Ogg/Vorbis were rebuilt; all seven SDL patches and
+  WUT compatibility fixes remain. Stable wut-tools stays at 1.3.4.
+- Source **`6fe9a88e6d53f4184dc2300e5c26afb5f7226a5a`**, no tracked changes at
+  build time, completed `build-release.sh` in a new directory with all 0.7.0
+  engines/features and diagnostics disabled. ELF/PPC, imports, no strong
+  undefineds, embedded RPX equality and generated Xeen 1.3 in both stages pass.
+  NeptuneGX and SDL/CMake smoke also passed before switching `current`.
+- Evidence/artifacts: `../sdk/validation/20261021-r51/`, relative to the outer
+  ScummVM workspace; see `REPORT.md`, `BUILD-INFO.json` and `SHA256SUMS.txt`.
+  New SDL archive SHA256:
+  `81db9275bbd57dd5fb7bd95d62a4c8da2f22f44db9c3ce3d6b30e00077c08d34`.
+- This is local cross-build/package validation, **not hardware/Cemu testing**
+  or a replacement 0.7.0/Remote release. Existing package hashes and the r50
+  profile still pass; `/opt/devkitpro` and unrelated Android caches are intact.
+  Hardware reports below continue to refer to their original binaries.
+- New commands use `sdk/current`; activated terminals retain their resolved
+  profile. Unset `WIIU_SDK_ROOT`, re-source `sdk/env.sh` and use a fresh build
+  directory to adopt r51. The r50 profile can still be pinned explicitly.
+
 ## Shared SDK migration — 2026-10-20
 
 - I now activate `/home/renan/Documentos/wiiu-dev/sdk/env.sh` for all projects.
-  Shared default: `sdk/current` -> `versions/r50-wut1.9.1-sdl2.32.7-local`.
+  Default at migration: `sdk/current` -> `versions/r50-wut1.9.1-sdl2.32.7-local`.
   `DEVKITPRO`, `DEVKITPPC`, WUT and portlibs resolve to that same profile.
 - The old outer-workspace `work/sdk` is a compatibility symlink. The profile
   includes a byte-verified compiler copy; `/opt/devkitpro` was left intact.

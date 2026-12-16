@@ -87,7 +87,7 @@ static const GLchar *readFile(const Common::String &filename) {
 	Common::File file;
 	Common::Path shaderDir;
 
-#ifndef RELEASE_BUILD
+#if !defined(RELEASE_BUILD) && !defined(WIIU)
 	// Allow load shaders from source code directory without install them.
 	// It's used for development purpose.
 	// Additionally allow load shaders outside distribution data path,
@@ -112,7 +112,7 @@ static const GLchar *readFile(const Common::String &filename) {
 	if (!file.isOpen())
 		error("Could not open shader %s!", filename.c_str());
 
-#ifndef RELEASE_BUILD
+#if !defined(RELEASE_BUILD) && !defined(WIIU)
 	SearchMan.remove("GRIM_SHADERS");
 	SearchMan.remove("MYST3_SHADERS");
 	SearchMan.remove("STARK_SHADERS");

@@ -102,7 +102,7 @@ static SQInteger createLight(HSQUIRRELVM v) {
 	if (SQ_FAILED(sqget(v, 4, y)))
 		return sq_throwerror(v, "failed to get y");
 	Light *light = g_twp->_room->createLight(Color::rgb(color), Math::Vector2d(x, y));
-	debugC(kDebugRoomScript, "createLight(%lld) -> %d", color, light->id);
+	debugC(kDebugRoomScript, "createLight(" _PRINT_INT_FMT ") -> %d", color, light->id);
 	sqpush(v, light->id);
 	return 1;
 }

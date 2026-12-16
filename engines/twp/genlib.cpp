@@ -124,7 +124,7 @@ static SQInteger cameraAt(HSQUIRRELVM v) {
 		g_twp->setRoom(obj->_room);
 		pos = obj->getUsePos();
 	} else {
-		return sq_throwerror(v, Common::String::format("invalid argument number: %lld", numArgs).c_str());
+		return sq_throwerror(v, Common::String::format("invalid argument number: " _PRINT_INT_FMT, numArgs).c_str());
 	}
 	g_twp->follow(nullptr);
 	g_twp->cameraAt(pos);
@@ -242,7 +242,7 @@ static SQInteger cameraPanTo(HSQUIRRELVM v) {
 		pos = Math::Vector2d(x, y);
 		interpolation = (InterpolationKind)im;
 	} else {
-		return sq_throwerror(v, Common::String::format("invalid argument number: %lld", numArgs).c_str());
+		return sq_throwerror(v, Common::String::format("invalid argument number: " _PRINT_INT_FMT, numArgs).c_str());
 	}
 	debugC(kDebugGenScript, "cameraPanTo: (%f,%f), dur=%f, method=%d", pos.getX(), pos.getY(), duration, interpolation);
 	g_twp->follow(nullptr);
@@ -317,7 +317,7 @@ static SQInteger findScreenPosition(HSQUIRRELVM v) {
 				SpriteSheet *verbSheet = g_twp->_resManager->spriteSheet("VerbSheet");
 				const SpriteSheetFrame *verbFrame = &verbSheet->getFrame(Common::String::format("%s_en", vb.image.c_str()));
 				Math::Vector2d pos(verbFrame->spriteSourceSize.left + verbFrame->frame.width() / 2.f, verbFrame->sourceSize.getY() - verbFrame->spriteSourceSize.top - verbFrame->spriteSourceSize.height() + verbFrame->frame.height() / 2.f);
-				debugC(kDebugGenScript, "findScreenPosition(%lld) => %f,%f", verb, pos.getX(), pos.getY());
+				debugC(kDebugGenScript, "findScreenPosition(" _PRINT_INT_FMT ") => %f,%f", verb, pos.getX(), pos.getY());
 				sqpush(v, Common::move(pos));
 				return 1;
 			}
@@ -859,7 +859,7 @@ static SQInteger setVerb(HSQUIRRELVM v) {
 		return sq_throwerror(v, "failed to get verb key");
 	if (sqrawexists(table, "flags") && SQ_FAILED(sqgetf(table, "flags", flags)))
 		return sq_throwerror(v, "failed to get verb flags");
-	debugC(kDebugGenScript, "setVerb %lld, %lld, %lld, %s", actorSlot, verbSlot, id, text.c_str());
+	debugC(kDebugGenScript, "setVerb " _PRINT_INT_FMT ", " _PRINT_INT_FMT ", " _PRINT_INT_FMT ", %s", actorSlot, verbSlot, id, text.c_str());
 	VerbId verbId;
 	verbId.id = id;
 	g_twp->_hud->_actorSlots[actorSlot - 1].verbSlots[verbSlot]._verb = Verb(verbId, image, fun, text, key, flags);
@@ -899,7 +899,7 @@ static SQInteger stopSentence(HSQUIRRELVM v) {
 		break;
 	}
 	default:
-		warning("stopSentence not implemented with %lld arguments", nArgs);
+		warning("stopSentence not implemented with " _PRINT_INT_FMT " arguments", nArgs);
 		break;
 	}
 	}

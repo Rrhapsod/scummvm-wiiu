@@ -119,6 +119,12 @@ RendererType Renderer::getBestMatchingType(RendererType desired, uint32 availabl
 		warning("Unable to create a '%s' renderer", getTypeCode(desired).c_str());
 	}
 
+#if defined(WIIU) && defined(USE_TINYGL)
+	// Wii U OpenGL uses software rasterization. Prefer TinyGL when the game supports it.
+	if (available & kRendererTypeTinyGL)
+		return kRendererTypeTinyGL;
+#endif
+
 	/* Shaders are the best experience */
 	if (available & kRendererTypeOpenGLShaders) {
 		return kRendererTypeOpenGLShaders;

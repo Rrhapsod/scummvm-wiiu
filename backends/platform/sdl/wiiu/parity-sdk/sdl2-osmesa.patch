@@ -1,0 +1,191 @@
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -2989,6 +2989,7 @@
+   endif()
+ 
+   if(SDL_VIDEO)
++    set(SDL_VIDEO_OPENGL 1)
+     set(SDL_VIDEO_DRIVER_WIIU 1)
+     set(SDL_VIDEO_RENDER_WIIU 1)
+     file(GLOB WIIU_VIDEO_SOURCES
+--- a/src/video/wiiu/SDL_wiiuvideo.c
++++ b/src/video/wiiu/SDL_wiiuvideo.c
+@@ -36,6 +36,7 @@
+ #include "../../events/SDL_keyboard_c.h"
+ #include "../../events/SDL_events_c.h"
+ #include "SDL_wiiuvideo.h"
++#include "SDL_wiiu_osmesa.h"
+ #include "SDL_wiiukeyboard.h"
+ #include "SDL_wiiu_gfx_heap.h"
+ #include "SDL_wiiuswkbd.h"
+@@ -462,6 +463,7 @@
+ 	// Setup amount of available displays
+ 	device->num_displays = 0;
+ 
++	WIIU_InstallOSMesa(device);
+ 	device->VideoInit = WIIU_VideoInit;
+ 	device->VideoQuit = WIIU_VideoQuit;
+ 	device->CreateSDLWindow = WIIU_CreateSDLWindow;
+--- /dev/null
++++ b/src/video/wiiu/SDL_wiiu_osmesa.c
+@@ -0,0 +1,155 @@
++/* Local Wii U port extension, distributed under the SDL zlib license.
++ * Mesa owns the CPU framebuffer. The Wii U SDL renderer owns presentation. */
++#include "../../SDL_internal.h"
++#include "../SDL_sysvideo.h"
++#include "SDL_wiiu_osmesa.h"
++#include "SDL_render.h"
++#include <GL/osmesa.h>
++
++typedef struct {
++    OSMesaContext mesa;
++    Uint32 windowID;
++    SDL_Renderer *renderer;
++    SDL_Texture *texture;
++    Uint8 *pixels;
++    int width, height, interval;
++} WiiU_GLContext;
++
++static int BindFramebuffer(WiiU_GLContext *ctx, SDL_Window *window)
++{
++    Uint8 *pixels;
++    SDL_Texture *texture;
++    int w, h;
++    SDL_GetWindowSize(window, &w, &h);
++    if (w <= 0 || h <= 0 || w > 8192 || h > 8192)
++        return SDL_SetError("Unsupported Wii U framebuffer dimensions");
++    if (w == ctx->width && h == ctx->height) {
++        if (!OSMesaMakeCurrent(ctx->mesa, ctx->pixels, GL_UNSIGNED_BYTE, w, h))
++            return SDL_SetError("Could not bind OSMesa framebuffer");
++        return 0;
++    }
++    pixels = SDL_calloc((size_t) w * h, 4);
++    if (!pixels)
++        return SDL_OutOfMemory();
++    texture = SDL_CreateTexture(ctx->renderer, SDL_PIXELFORMAT_RGBA32,
++                                SDL_TEXTUREACCESS_STREAMING, w, h);
++    if (!texture || !OSMesaMakeCurrent(ctx->mesa, pixels, GL_UNSIGNED_BYTE, w, h)) {
++        if (texture) SDL_DestroyTexture(texture);
++        SDL_free(pixels);
++        return SDL_SetError("Could not create Wii U GL framebuffer");
++    }
++    OSMesaPixelStore(OSMESA_Y_UP, 0);
++    SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_NONE);
++    if (ctx->texture) SDL_DestroyTexture(ctx->texture);
++    SDL_free(ctx->pixels);
++    ctx->pixels = pixels;
++    ctx->texture = texture;
++    ctx->width = w;
++    ctx->height = h;
++    return 0;
++}
++
++static int MakeCurrent(_THIS, SDL_Window *window, SDL_GLContext context)
++{
++    WiiU_GLContext *ctx = context;
++    if (!context) {
++        OSMesaMakeCurrent(NULL, NULL, GL_UNSIGNED_BYTE, 0, 0);
++        return 0;
++    }
++    if (!window || window->id != ctx->windowID)
++        return SDL_SetError("Wii U GL context belongs to another window");
++    return BindFramebuffer(ctx, window);
++}
++
++static void DeleteContext(_THIS, SDL_GLContext context)
++{
++    WiiU_GLContext *ctx = context;
++    SDL_Window *window = SDL_GetWindowFromID(ctx->windowID);
++    if (ctx->mesa) OSMesaDestroyContext(ctx->mesa);
++    if (ctx->renderer && window && SDL_GetRenderer(window) == ctx->renderer)
++        SDL_DestroyRenderer(ctx->renderer);
++    SDL_free(ctx->pixels);
++    SDL_free(ctx);
++}
++
++static SDL_GLContext CreateContext(_THIS, SDL_Window *window)
++{
++    int i;
++    SDL_RendererInfo info;
++    WiiU_GLContext *ctx;
++    if (_this->gl_config.profile_mask == SDL_GL_CONTEXT_PROFILE_ES ||
++        _this->gl_config.profile_mask == SDL_GL_CONTEXT_PROFILE_CORE ||
++        _this->gl_config.major_version > 2 || _this->gl_config.multisamplesamples > 1) {
++        SDL_SetError("Wii U supports an OpenGL compatibility context through 2.1");
++        return NULL;
++    }
++    ctx = SDL_calloc(1, sizeof(*ctx));
++    if (!ctx) { SDL_OutOfMemory(); return NULL; }
++    ctx->windowID = window->id;
++    ctx->mesa = OSMesaCreateContextExt(OSMESA_RGBA, _this->gl_config.depth_size,
++                                       _this->gl_config.stencil_size, 0, NULL);
++    if (!ctx->mesa) { SDL_SetError("Could not create OSMesa context"); goto fail; }
++    for (i = 0; i < SDL_GetNumRenderDrivers(); ++i) {
++        if (!SDL_GetRenderDriverInfo(i, &info) && SDL_strcmp(info.name, "WiiU GX2") == 0) {
++            ctx->renderer = SDL_CreateRenderer(window, i, SDL_RENDERER_ACCELERATED);
++            break;
++        }
++    }
++    if (!ctx->renderer || BindFramebuffer(ctx, window) < 0) goto fail;
++    return ctx;
++fail:
++    DeleteContext(_this, ctx);
++    return NULL;
++}
++
++static int SwapWindow(_THIS, SDL_Window *window)
++{
++    WiiU_GLContext *ctx = SDL_GL_GetCurrentContext();
++    if (!ctx || ctx->windowID != window->id)
++        return SDL_SetError("No current Wii U GL context for window");
++    glFinish();
++    if (SDL_UpdateTexture(ctx->texture, NULL, ctx->pixels, ctx->width * 4) < 0 ||
++        SDL_RenderCopy(ctx->renderer, ctx->texture, NULL, NULL) < 0) return -1;
++    SDL_RenderPresent(ctx->renderer);
++    if (ctx->width != window->w || ctx->height != window->h)
++        return BindFramebuffer(ctx, window);
++    return 0;
++}
++
++static int LoadLibrary(_THIS, const char *path)
++{
++    return path ? SDL_SetError("OSMesa is statically linked") : 0;
++}
++
++static void *GetProcAddress(_THIS, const char *name)
++{
++    return (void *) OSMesaGetProcAddress(name);
++}
++
++static int SetInterval(_THIS, int interval)
++{
++    WiiU_GLContext *ctx = SDL_GL_GetCurrentContext();
++    if (!ctx || (interval != 0 && interval != 1))
++        return SDL_Unsupported();
++    if (SDL_RenderSetVSync(ctx->renderer, interval) < 0) return -1;
++    ctx->interval = interval;
++    return 0;
++}
++
++static int GetInterval(_THIS)
++{
++    WiiU_GLContext *ctx = SDL_GL_GetCurrentContext();
++    return ctx ? ctx->interval : 0;
++}
++
++void WIIU_InstallOSMesa(SDL_VideoDevice *device)
++{
++    device->GL_LoadLibrary = LoadLibrary;
++    device->GL_GetProcAddress = GetProcAddress;
++    device->GL_CreateContext = CreateContext;
++    device->GL_DeleteContext = DeleteContext;
++    device->GL_MakeCurrent = MakeCurrent;
++    device->GL_SwapWindow = SwapWindow;
++    device->GL_SetSwapInterval = SetInterval;
++    device->GL_GetSwapInterval = GetInterval;
++}
+--- /dev/null
++++ b/src/video/wiiu/SDL_wiiu_osmesa.h
+@@ -0,0 +1,2 @@
++/* Local Wii U port extension, distributed under the SDL zlib license. */
++extern void WIIU_InstallOSMesa(SDL_VideoDevice *device);

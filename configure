@@ -4285,19 +4285,23 @@ if test -n "$_host"; then
 			_port_mk="backends/platform/sdl/wiiu/wiiu.mk"
 			_dynamic_modules=no
 			_plugins_default=static
-			_opengl_mode=none
-			_opengl_game_classic=no
-			_opengl_game_shaders=no
-			# TinyGL renders into the existing SDL software surface (no GL context).
-			# Preserve --disable-tinygl for the historical 2D-only profiles.
-			_sdlnet=no
-			_libcurl=no
-			_enet=no
-			_cloud=no
+			# Earlier SDL profiles have neither an OpenGL context nor network libraries.
+			if test "${WIIU_PARITY_SDK:-no}" != yes; then
+				_opengl_mode=none
+				_opengl_game_classic=no
+				_opengl_game_shaders=no
+				_sdlnet=no
+				_libcurl=no
+				_enet=no
+				_cloud=no
+				_imgui=no
+				_tts=no
+			else
+				# Keep the selected profile when make regenerates config.mk.
+				add_line_to_config_mk 'export WIIU_PARITY_SDK := yes'
+			fi
 			_curl=no
 			_discord=no
-			_tts=no
-			_imgui=no
 			_taskbar=no
 			_dialogs=no
 			_printing=no
@@ -4734,6 +4738,13 @@ fi
 #
 if test "$_enet" = yes ; then
 	case "$_host_os" in
+		wiiu)
+			cat > $TMPC << EOF
+#include <sys/socket.h>
+int main() { return sendto(-1, 0, 0, 0, 0, 0) + recvfrom(-1, 0, 0, 0, 0, 0); }
+EOF
+			cc_check || _enet=no
+			;;
 		mingw*)
 			# Skip for mingw.
 			;;
@@ -7336,7 +7347,7 @@ echocheck "ImGui"
 if test "$_imgui" != no ; then
 	if test "$_freetype2" = yes ; then
 		case $_backend in
-			sdl | sailfish | emscripten)
+			sdl | sailfish | emscripten | wiiu)
 				if test "$_sdlMajorVersionNumber" -ge 3 ; then
 					cat > $TMPC << EOF
 #include <SDL3/SDL.h>
@@ -7522,6 +7533,11 @@ if test "$_tts" = "no"; then
 	echo "no"
 else
 	case $_host_os in
+	wiiu)
+		echo "eSpeak NG"
+		_tts=yes
+		append_var LIBS '-lespeak-ng -lucd'
+		;;
 	android)
 		echo "android"
 		_tts=yes

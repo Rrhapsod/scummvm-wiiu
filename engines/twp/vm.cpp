@@ -39,7 +39,7 @@ static HSQUIRRELVM gVm = nullptr;
 
 static void errorHandler(HSQUIRRELVM, const SQChar *desc, const SQChar *source, SQInteger line,
 						 SQInteger column) {
-	debugN("TWP: desc %s, source: %s (%lld,%lld)", desc, source, line, column);
+	debugN("TWP: desc %s, source: %s (" _PRINT_INT_FMT "," _PRINT_INT_FMT ")", desc, source, line, column);
 }
 
 static SQInteger aux_printerror(HSQUIRRELVM v) {

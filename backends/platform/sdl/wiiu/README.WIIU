@@ -1,11 +1,25 @@
 ScummVM Wii U / Aroma — experimental SDL2 port
 =============================================
 
-Version 0.9.0 includes 19 engine families on ScummVM 2026.4.0. GrimE/Monkey4
-and Stark use TinyGL, alongside Wintermute 2D, AGS and the 15 families from
-0.8.0. The RPX stores loader metadata in forward-read order. See README.md
-for game examples, controls and FAT32 USB setup, and RELEASE-0.9.0.md for the
-console test record. Keep the bundled engine data when updating.
+Version 1.0.0 includes 113 runtime engine families on ScummVM 2026.4.0.
+I verified Aroma startup, a FAT mount and The Neverhood on the corrected
+candidate. See README.md and RELEASE-1.0.0.md for controls and limitations.
+Merge the entire package when upgrading from a previous release.
+
+Large executables and the Aroma code heap
+-----------------------------------------
+MochaPayload assigns a 64 MiB code area to homebrew launched through the
+supported replacement titles. The Cafe loader model puts both uncompressed
+text and the on-disk span of temporary sections there. The file size alone
+does not predict this allocation. I reserve 2 MiB of margin for loader
+overhead in the packaging check.
+
+order-rpx.py keeps the usual forward ordering on small builds. For large
+images it stores the largest RELA tables uncompressed as allocated read-only
+loader data. This costs data memory and SD space. Section indices and all
+relocation records stay intact. Verify both RPX files from the build with
+  python3 tests/loader/run.py /path/to/scummvm.rpx.raw /path/to/scummvm.rpx
+from this source directory. Hardware startup still needs a separate test.
 
 Apply these incremental patches to devkitPro/SDL wiiu-sdl2-2.32 in order:
   1. sdl2-swkbd-input.patch
@@ -24,14 +38,14 @@ build-usb-sdk.sh supply the pinned libfat/libmocha dependencies and patches.
 Retain the SDK compatibility adjustments below. Historical 0.7.0 binaries
 used patches 1-6 and 0.7.1 used 1-7; preserve those archives unchanged.
 
-Release SDK selection (before sourcing env.sh):
-  export WIIU_SDK_ROOT=/home/renan/Documentos/wiiu-dev/sdk/versions/r51-wut1.9.1-sdl2.32.7-media-20261122
-  source /home/renan/Documentos/wiiu-dev/sdk/env.sh
-  JOBS=6 bash backends/platform/sdl/wiiu/build-release.sh
-The shared default lacks USB/patches 8-9. Pin the complete profile explicitly;
-no shared default or library is changed by release preparation. Standalone
-clones may use an equivalent SDK built using POINTER-SDK.md, USB-SDK.md and MEDIA-SDK.md.
-Use a fresh build directory when changing profiles.
+Release SDK selection
+  export WIIU_SDK_ROOT="$PWD/sdk/versions/r51-wut1.9.1-sdl2.32.7-parity-1.0.0"
+  source sdk/env.sh
+  bash sdk/doctor.sh
+  bash scummvm/work/scummvm/backends/platform/sdl/wiiu/build-1.0.0.sh
+Run these commands from the shared workspace. For a standalone checkout,
+see parity-sdk/README.md. Activate an equivalent SDK and run the same
+helper from the backend directory. Use a fresh build tree for SDK changes.
 
 Requires devkitPPC, WUT, the devkitPro Wii U SDL2 port, target zlib and
 wut-tools (elf2rpl and wuhbtool). DEVKITPRO must identify the same SDK used
@@ -47,23 +61,17 @@ The former outer-workspace work/sdk path is a compatibility symlink. SDK
 source trees and archives also moved to sdk/sources, platform tests to sdk/tests,
 backups to sdk/backups and study-only checkouts to sdk/references. Former work/
 paths remain compatibility links; they are not extra SDK installations.
-The active r50 profile includes its own compiler copy and the existing seven
-SDL patches; migrating it did not update the compiler to r51. Keep release
-artifacts unchanged and use a fresh build directory when changing profiles.
+Since October 21, 2026, my shared default is r51/GCC 16.2.0 with binutils 2.47
+and rebuilt WUT/SDL/codecs, retaining all seven SDL patches. I cross-built the
+complete 0.7.0 feature profile in a fresh validation directory and checked
+ELF/RPX/WUHB and generated Xeen data. I have not tested these r51 binaries on
+my console. The previous r50 profile and prepared release packages remain
+unchanged. Local evidence is in sdk/validation/20261021-r51/ at the shared
+workspace root. Use a fresh build directory when changing profiles.
 
-Current source merges official ScummVM v2026.4.0; the community version is
-0.9.0. The normal release helper defaults to build-scummvm-wiiu-0.9.0 and
-stages RELEASE-0.9.0.md with matching RPX metadata. It checks all engine/codec
-flags, USB dependencies and stabilized SDL, and disables diagnostic/test macros.
-
-Build outside the source tree, after activating the SDK:
-  /path/to/scummvm/configure --host=wiiu --disable-all-engines \
-    --enable-engine=scumm --disable-detection-full --disable-mt32emu
-  make -j2 wiiu_release
-
-The above is the historical minimal build, not the 0.9.0 release profile.
-For all release engines and MP3/Vorbis/MT-32, with diagnostics disabled:
-  bash backends/platform/sdl/wiiu/build-release.sh
+The current helper builds the release with -Os, checks the ELF, loader
+layout and embedded RPX, then verifies both ZIP files. The older helper
+build-release.sh and make wiiu_release_all describe the 0.9.0 profile.
 See EXPERIMENTAL.md for historical JPEG/MP3 dependency preparation. For pinned
 libogg 1.3.6/libvorbis 1.3.7 sources, activate the SDK, set WIIU_CODEC_DIR to a
 separate source/build directory and run build-vorbis-sdk.sh. The release helper
@@ -77,7 +85,7 @@ uses LGPL-licensed code; its license is also included. Roland ROMs are not.
 
 The existing ScummVM SDL backend supplies software rendering, mixer,
 events, timers and mutexes. SDL handles GX2, audio and ProcUI. Static
-engines only. No RetroArch, networking or OpenGL is used.
+engines only. Networking and software OpenGL are enabled.
 
 The output filename is ScummVM.wuhb. Both the long and short Wii U Menu
 names are ScummVM, without a version suffix. The menu icon reuses the
@@ -90,17 +98,24 @@ do not replace an existing scummvm directory or delete existing saves.
   scummvm/data/          themes, translations and enabled engine data
   scummvm/doc/           licenses and this document
 
-For community testing without Aroma, make wiiu_release_all also stages
-wiiu_rpx_release/ with wiiu/apps/scummvm/ScummVM.rpx, meta.xml, the same data
-and documentation, and README-RPX.md. Package the two staging directories
-separately. The RPX is the same executable embedded in the WUHB; it has not
-been verified through Homebrew Launcher or a non-Aroma environment. Do not
-claim legacy compatibility from successful RPX generation alone.
+For community testing without Aroma the 1.0.0 helper writes a separate
+experimental ZIP containing wiiu/apps/scummvm/ScummVM.rpx, meta.xml,
+the same data and documentation, and README-RPX.md. I have yet to test
+this RPX through a non-Aroma loader.
 
 Start ScummVM from the Wii U Menu under Aroma. The backend creates:
   scummvm/scummvm.ini
   scummvm/scummvm.log    overwritten at the next launch; copy before retrying
   scummvm/saves/
+
+Debug logs on Aroma (including 0.9.0):
+- Quit, set debuglevel=0 in the existing [scummvm] section of scummvm.ini
+  for the equivalent of -d, then relaunch. Level 1 adds more detail.
+- Alternatively use a single line containing -d in scummvm/data/scummvm-autorun.
+  If other arguments follow, use --debuglevel=0 instead so the parser keeps
+  the next argument. Restore any previous file after testing. An empty
+  autorun file triggers autodetection.
+- Quit normally, copy the log before restarting and restore the old setting.
 
 Games are not included; browse SD or mounted usb:/ using Add Game.
 Go up to / for the virtual drive list (external01/ and usb:/). Saves stay
@@ -128,8 +143,11 @@ REMOTE-TEST-20261021.md for controls, diagnostic logs and console test cases.
 
 Native keyboard:
 - Fields requesting ScummVM's virtual keyboard feature open the Wii U
-  keyboard on the GamePad. Minus opens it manually via the standard global
-  "Display keyboard" / JOY_BACK binding (unless the user remapped it).
+  keyboard on the GamePad. Keymap capture skips the native keyboard so SDL
+  can pass controller events through to ScummVM's input watcher.
+- The default Minus binding ("Display keyboard" / JOY_BACK) opens the
+  native keyboard in 0.9.0 and ScummVM's keyboard in 1.0.0
+  with ENABLE_VKEYBD. The latter can send Enter to the debugger.
 - OK inserts the submitted text; it does not press Save/Enter for you.
   Wait for the name to finish appearing before saving. Characters are sent
   at 100 ms intervals for original SCUMM dialogs that keep one key per tick.
@@ -142,8 +160,8 @@ Native keyboard:
   samples are polled for native keyboard input, including a late GamePad.
   Native keyboard resources are cancelled/released before HOME foreground
   memory release. Pro-only/HOME behavior still needs hardware confirmation.
-- Keep ENABLE_VKEYBD disabled: this uses SDL's native keyboard, not the
-  separate ScummVM keyboard pack. SDL's Wii U SYSWM submission events and
+- Keep ENABLE_VKEYBD enabled for the separate ScummVM keyboard pack.
+  SDL's Wii U SYSWM submission events and
   multi-chunk UTF-8 text are handled by the small Wii U event adapter.
 - This build also requires the accompanying local SDL GamePad fix for
   releases consumed by swkbd and for held OK/Cancel input leaking on close.

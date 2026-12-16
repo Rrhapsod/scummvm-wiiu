@@ -159,7 +159,7 @@ void RemapWidget::reflowActionWidgets() {
 }
 
 void RemapWidget::handleCommand(GUI::CommandSender *sender, uint32 cmd, uint32 data) {
-	debug(3, "RemapWidget::handleCommand %u %u", cmd, data);
+	debug(3, "RemapWidget::handleCommand %lu %lu", (unsigned long)cmd, (unsigned long)data);
 
 	if (cmd >= kRemapCmd && cmd < kRemapCmd + _actions.size()) {
 		startRemapping(cmd - kRemapCmd);
@@ -236,11 +236,17 @@ void RemapWidget::startRemapping(uint actionIndex) {
 	_actions[actionIndex].keyButton->setTooltip("");
 	_actions[actionIndex].keyButton->markAsDirty();
 
+#ifndef WIIU
+	// The Wii U native keyboard consumes controller events before InputWatcher
+	// can capture them. Only open it for text entry on that platform.
 	g_system->setFeatureState(OSystem::kFeatureVirtualKeyboard, true);
+#endif
 }
 
 void RemapWidget::stopRemapping() {
+#ifndef WIIU
 	g_system->setFeatureState(OSystem::kFeatureVirtualKeyboard, false);
+#endif
 
 	_remapKeymap = nullptr;
 	_remapAction = nullptr;

@@ -1,4 +1,4 @@
-# ScummVM for Wii U / Aroma — v0.9.0
+# ScummVM for Wii U / Aroma — v1.0.0
 
 ![ScummVM icon](dists/psp2/icon0.png)
 
@@ -7,20 +7,17 @@ Launch **ScummVM** directly from the Wii U Menu and play using the GamePad
 touchscreen, analog stick and buttons, or Wii Remote IR Pointer. **No RetroArch required.**
 
 This is an **unofficial, experimental port**, not an official ScummVM release.
-The community port version is **0.9.0**, based on **ScummVM 2026.4.0**.
+I built **Wii U 1.0.0** on **ScummVM 2026.4.0**. It includes all **113 runtime
+engine families** in the Windows and Ubuntu builds I compared, up from 19 in
+0.9.0. Game compatibility and performance still vary. You supply the games
+and any MT-32 ROMs.
 
-It includes **19 engine families** in one build, **full Wii Remote IR Pointer
-support with adaptive stabilization**, and **game loading from FAT32 USB
-storage**. Games and MT-32 ROMs are not included.
+This version adds MacVenture, Neverhood, Wintermute 3D and more. It also
+fixes per-game button capture and tries both logical USB devices for one
+FAT32 drive. When upgrading, merge the entire Aroma ZIP onto your SD card
+so the new engine data, keyboard, shaders and speech files are installed.
 
-Version 0.9.0 adds GrimE/Monkey4, Stark, Wintermute 2D and AGS. GrimE and
-Stark use TinyGL software rendering. I tested Grim Fandango (Brazilian
-Portuguese) and The Longest Journey (GOG, English) on my Wii U.
-
-I track the engines, subengines and features still missing on Wii U in the
-[ScummVM 2026.4.0 desktop parity inventory](backends/platform/sdl/wiiu/PC-PARITY-2026.4.0.md).
-
-See the [0.9.0 release notes](backends/platform/sdl/wiiu/RELEASE-0.9.0.md)
+See the [1.0.0 release notes](backends/platform/sdl/wiiu/RELEASE-1.0.0.md)
 for downloads, changes and validation. The complete control tables and USB
 setup guide are below. **Remote 2 = Escape/back; Nunchuk C = slow analog
 pointer.** GamePad and Remote can remain connected together.
@@ -31,12 +28,15 @@ pointer.** GamePad and Remote can remain connected together.
 
 ## Integrated engines
 
-All engines below are statically included in the same 0.9.0 executable.
-The examples identify the enabled scope; integration does not guarantee every
-game edition or a complete playthrough on Wii U.
+I linked 113 engines and 126 detectors. Detection alone does not guarantee
+that a game can run. See the [desktop comparison](backends/platform/sdl/wiiu/PC-PARITY-2026.4.0.md)
+for the 19 original and 94 additional families and the release's BUILD-INFO.txt
+for the full list of engine IDs. Here are some examples.
 
 | Engine | Included scope and game examples |
 | --- | --- |
+| **MacVenture** | Shadowgate, Uninvited. Preserve Macintosh resource forks when copying game files to FAT32. |
+| **Neverhood** | The Neverhood |
 | **SCUMM** | v0–v8: classic LucasArts adventures, The Curse of Monkey Island, Star Wars: Rebel Assault I and II (original PC versions) |
 | **MM / Xeen** | Clouds of Xeen, Darkside of Xeen, World of Xeen, Swords of Xeen |
 | **SCI / SCI32** | Sierra SCI adventures, including Quest for Glory IV (DOS/Windows) |
@@ -54,13 +54,14 @@ game edition or a complete playthrough on Wii U.
 | **SAGA / IHNM** | I Have No Mouth, and I Must Scream |
 | **GrimE / Monkey4** | Original Grim Fandango and Escape from Monkey Island |
 | **Stark** | The Longest Journey with original assets |
-| **Wintermute** | Supported 2D titles. Alpha Polaris requires Wintermute 3D and remains unsupported. |
+| **Wintermute** | 2D and 3D support is compiled in. Alpha Polaris still needs a game test. |
 | **AGS** | Supported editions of Heroine's Quest, the Blackwell series, Kathy Rain (original) and Gemini Rue |
 
 Rebel Assault uses SCUMM; Scalpel and Rose Tattoo use Sherlock. They are not
 separate engine plugins. **Eye of the Beholder III is not implemented by this
-ScummVM base.** HE, MM1, AGOS2, Lands of Lore and Rebel Assault II's PSX version
-are disabled. Discworld Noir requires features outside this build. Use the
+ScummVM base.** HE, MM1, AGOS2 and Lands of Lore are now enabled.
+The four disabled subengine options are CSTime, Rebel Assault II for
+PlayStation, Akalabeth and Ultima I. Use the
 bundled engine data, especially `mm.dat`, `kyra.dat` and `darkseed.dat`.
 Video decoders include Bink, MPEG-2 and Theora for engines that use them.
 
@@ -108,7 +109,7 @@ Keep backups of your saves when testing an experimental build.
 
 | Package | Intended use | Validation |
 | --- | --- | --- |
-| Aroma ZIP (`ScummVM.wuhb`) | Launch from the Wii U Menu with Aroma | Grim Fandango and The Longest Journey tested on Aroma candidates; final package checked locally |
+| Aroma ZIP (`ScummVM.wuhb`) | Launch from the Wii U Menu with Aroma | I tested startup and The Neverhood on the corrected 1.0.0 Aroma candidate |
 | RPX experimental ZIP (`ScummVM.rpx`) | Community testing with a non-Aroma Wii U Homebrew Launcher/loader that supports RPX | **Not yet tested outside Aroma** |
 
 Both packages include the same executable and required data in different
@@ -170,7 +171,13 @@ log. Keep the USB drive connected until ScummVM has fully exited.
    to SD is needed.
 
 The SD root appears as `/vol/external01/` and the USB root as `usb:/`.
-Version 0.8.0 fixes the browser getting stuck at a physical root showing `vol`.
+At launch I try the logical devices `/dev/usb01` and `/dev/usb02` in order.
+If opening, reading or mounting the first fails, the port tries the second.
+The first FAT mount gets `usb:/`. The app never mounts two drives at once.
+I still need a physical test with both a Wii U formatted drive and a FAT32
+drive connected in both orders.
+
+Version 0.8.0 fixed the browser getting stuck at a physical root showing `vol`.
 I reported that the corrected USB navigation/loading scenario worked perfectly.
 My supplied log confirms the FAT mount and Blade Runner startup/clean exit;
 it does not record the game's data path or establish USB save durability.
@@ -212,7 +219,7 @@ keyboard follows its own on-screen prompts while it is open.
 | Right analog stick | No general adventure default; available for remapping or engine-specific bindings |
 | Left/right stick clicks (**L3 / R3**) | No general adventure default; available for remapping |
 | **+** | ScummVM global main menu |
-| **−** | Open the native on-screen keyboard |
+| **−** | Open ScummVM's virtual keyboard |
 | **HOME** | Wii U system HOME interface / application lifecycle |
 | **TV / POWER** | Wii U system controls; no ScummVM action assigned |
 
@@ -242,7 +249,7 @@ Wii U; no extra pointer option needs to be enabled.
 | **1** | Game menu / F5 where supported | L |
 | **2** | Escape: skip/cancel/back where supported; close launcher dialogs | Y |
 | **+** | ScummVM global main menu | + |
-| **−** | Open the native on-screen keyboard | − |
+| **−** | Open ScummVM's virtual keyboard | − |
 | Nunchuk analog stick | Move the pointer | Left analog stick |
 | Nunchuk **Z** | Skip the current dialogue line where supported | X |
 | Hold Nunchuk **C** | Slow the Nunchuk analog pointer for precise movement | Hold R |
@@ -268,11 +275,19 @@ changing joystick A/B bindings does not change those physical mouse buttons.
 Some engines reserve or override inputs. The GamePad-only inputs marked with
 no general default above can already have an action in a particular engine.
 
+In 1.0.0, select a game, open **Game
+Options → Keymaps**, tap the binding next to an action, then press and release
+the desired button while **...** is visible. Choose **OK** to save. Adding a
+button keeps the previous bindings. Check for conflicts if one button triggers
+two actions. In 0.9.0 the native keyboard can intercept presses during capture.
+
 ## Native on-screen keyboard
 
 The native Wii U keyboard opens when a supported field requests text input.
 If a game's own input field does not open it automatically, select that field
-and press **−** on the GamePad or Wii Remote. GamePad touch input is supported. This version also improves
+and press **−** on the GamePad or Wii Remote. In 0.9.0 this opens the native
+keyboard. Version 1.0.0 uses ScummVM's keyboard for **−**, including
+special keys such as Enter. GamePad touch input is supported. This version also improves
 native input routing for Pro/Classic/Remote controllers and a GamePad connected
 later; I still need hardware confirmation of the reported Pro-only/HOME case.
 
@@ -292,7 +307,7 @@ later; I still need hardware confirmation of the reported Pro-only/HOME case.
 
 ## MP3 audio playback
 
-MP3 support remains included in 0.9.0. Earlier SCUMM-only packages did not
+MP3 support remains included in 1.0.0. Earlier SCUMM-only packages did not
 include the MP3 decoder.
 
 MP3 decoding is automatic when a supported game engine reads audio in a
@@ -322,7 +337,7 @@ not confirm MP3 playback. Keep the originals as a backup.
 
 ## Ogg Vorbis audio playback
 
-Version 0.9.0 includes **Ogg Vorbis** decoding. It is automatic when an
+Version 1.0.0 includes **Ogg Vorbis** decoding. It is automatic when an
 included engine reads a supported Vorbis resource; there is no Ogg toggle.
 
 1. Keep the game's required filenames and directory layout. Some engines use
@@ -389,7 +404,13 @@ I used successfully in my tests.
 
 ## Hardware testing
 
-I successfully tested the following games on my Wii U:
+On December 16 I confirmed that the corrected 1.0.0 candidate started
+on my Wii U. My log shows a FAT mount, The Neverhood (Windows, English),
+Smacker video playback activity and a clean shutdown. The final release
+has a new version string and a different binary hash.
+
+I tested Grim Fandango and The Longest Journey on the 0.9.0 candidates.
+I also tested the following games across earlier builds on my Wii U.
 
 | Game | My test results |
 | --- | --- |
@@ -454,7 +475,7 @@ not describe it as confirmed Tiramisu or legacy support yet.
   are included. I tested Riven, Blade Runner and The 11th Hour successfully;
   I have not yet tested Myst/Myst Masterpiece or The 7th Guest on my Wii U.
   Modern remakes and enhanced/remastered editions are not promised.
-- Only the engine scope listed above is enabled. The desktop compatibility
+- The desktop compatibility
   list is not a Wii U guarantee; many integrated games still need console tests.
 - USB saves have no targeted hardware durability report; game loading and
   pointer success do not validate every drive, port or storage configuration.
@@ -467,7 +488,10 @@ not describe it as confirmed Tiramisu or legacy support yet.
 - Version 0.8.0 retains the renderer memory fix validated for the reported
   repeated-exit freeze. This does not guarantee that every game/edition or
   possible freeze is resolved. Back up saves and report new failures.
-- Networking and OpenGL/shaders are not enabled.
+- TinyGL remains the default where available. Mesa OpenGL and shaders
+  run on the CPU. Demanding scenes may be slow.
+- The build includes cloud, network and downloader code. HTTPS failed an
+  entropy test in Cemu. I have yet to verify online services on hardware.
 - Other controllers and untested games or game editions may behave differently.
   Pro Controller keyboard/HOME changes are included but not hardware-confirmed.
 - Native keyboard input follows the receiving game's character and length
@@ -475,10 +499,36 @@ not describe it as confirmed Tiramisu or legacy support yet.
 
 ## Release and historical test builds
 
-Read the [0.9.0 release notes](backends/platform/sdl/wiiu/RELEASE-0.9.0.md)
+Read the [1.0.0 release notes](backends/platform/sdl/wiiu/RELEASE-1.0.0.md)
 before replacing your existing executable. Keep the earlier ZIP for rollback.
 The [experimental build guide](backends/platform/sdl/wiiu/EXPERIMENTAL.md)
 documents the historical September 30 profile and dependency preparation.
+
+## Debug logging on Wii U
+
+For the equivalent of `scummvm.exe -d` on Aroma, quit ScummVM and add
+`debuglevel=0` under the existing `[scummvm]` section in
+`SD:/scummvm/scummvm.ini`. If the key exists, change its value. Use
+`debuglevel=1` for more detail. Restore the previous setting after testing.
+
+Alternatively, put `-d` on its own line in
+`SD:/scummvm/data/scummvm-autorun` (no filename extension). ScummVM reads
+one argument per line. If the file already contains arguments, preserve them
+and use `--debuglevel=0` before the game ID. A bare `-d` can consume the next
+line as its value. Restore the original file afterwards or delete it if you created it.
+An empty file starts game autodetection. Both methods work on 0.9.0.
+
+Reproduce the problem, quit normally and copy `SD:/scummvm/scummvm.log`
+before launching again.
+
+### Interactive debugger in 1.0.0
+
+To use the console in a supported game, assign a free button such as R3 to
+**Global Options → Keymaps → Open Debugger** and save with **OK**. Press
+that button during play. Type `help` on the native keyboard and confirm.
+Once the full command appears, press **−**, tap **Enter** on ScummVM's
+keyboard and tap the green check mark to run it. With the default GUI
+bindings, **Y** closes the console and resumes play.
 
 ## Reporting issues
 
@@ -502,13 +552,12 @@ The port uses the existing ScummVM build system with devkitPPC, WUT,
 devkitPro's Wii U SDL2 branch, target zlib and `wut-tools`. SDL is responsible
 for native video, audio, input and Wii U application lifecycle handling.
 
-For the 19-engine release, activate the Wii U SDK with the nine SDL patches,
-libfat/libmocha and the media libraries described in the
-[backend notes](backends/platform/sdl/wiiu/README.WIIU) and the
-[media SDK guide](backends/platform/sdl/wiiu/MEDIA-SDK.md).
+For 1.0.0, activate the [1.0.0 SDK profile](backends/platform/sdl/wiiu/parity-sdk/README.md)
+and use the release helper below. It builds the WUHB and verifies both ZIPs.
+The older build-release.sh targets 0.9.0.
 
 ```sh
-bash backends/platform/sdl/wiiu/build-release.sh
+bash backends/platform/sdl/wiiu/build-1.0.0.sh
 ```
 
 The following is the historical **minimal SCUMM-only profile**, with MT-32

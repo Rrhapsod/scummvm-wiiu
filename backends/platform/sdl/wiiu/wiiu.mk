@@ -57,6 +57,14 @@ wiiu_release: ScummVM.wuhb
 	    cp -R "$(DEVKITPRO)/portlibs/ppc/licenses/." wiiu_release/scummvm/doc/LICENSES/media/; \
 	fi
 
+# Extra data used by the desktop-engine candidate.
+wiiu_parity_stage: wiiu_release
+	mkdir -p wiiu_release/scummvm/data/shaders
+	cp $(DIST_FILES_SHADERS) wiiu_release/scummvm/data/shaders/
+	cp $(DIST_FILES_ENGINEDATA_BIG) $(DIST_FILES_NETWORKING) $(DIST_FILES_SOUNDFONTS) wiiu_release/scummvm/data/
+
+.PHONY: wiiu_parity_stage
+
 # Keep the RPX test distribution separate to avoid duplicate launcher entries
 # when Aroma users extract their package. It uses the same executable/data.
 wiiu_rpx_release: wiiu_release

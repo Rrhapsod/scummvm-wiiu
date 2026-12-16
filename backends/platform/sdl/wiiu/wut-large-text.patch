@@ -1,0 +1,21 @@
+--- a/wut/share/wut.ld
++++ b/wut/share/wut.ld
+@@ -19,6 +19,10 @@
+    .text ALIGN(32) : {
+       KEEP (*(.crt0))
+       KEEP (*(SORT_NONE(.init)))
++      KEEP (*(SORT_NONE(.fini)))
++      /* Keep split CRT routines in direct branch range of their helpers. */
++      *crtbegin*.o(.text .text.*)
++      *crtend*.o(.text .text.*)
+ 
+       *(.text.unlikely .text.*_unlikely .text.unlikely.*)
+       *(.text.exit .text.exit.*)
+@@ -29,7 +33,6 @@
+       *(.gnu.warning)
+       *(.glink)
+ 
+-      KEEP (*(SORT_NONE(.fini)))
+    } > codemem
+ 
+    . = ORIGIN(datamem);

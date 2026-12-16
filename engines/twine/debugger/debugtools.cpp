@@ -481,6 +481,13 @@ static void sceneDetailsWindows(TwinEEngine *engine) {
 	ImGui::End();
 }
 
+// Read and write named bitfields so the inspector also works on big-endian targets.
+static bool actorFlagCheckbox(const char *label, bool value) {
+	ImGui::TableNextColumn();
+	ImGui::Checkbox(label, &value);
+	return value;
+}
+
 static void actorDetailsWindow(int &actorIdx, TwinEEngine *engine) {
 	if (!engine->_debugState->_actorDetailsWindow) {
 		return;
@@ -610,69 +617,60 @@ static void actorDetailsWindow(int &actorIdx, TwinEEngine *engine) {
 		}
 
 		if (ImGui::CollapsingHeader("Work Flags")) {
-			static const char *Names[] = {
-				"WAIT_HIT_FRAME",
-				"OK_HIT",
-				"ANIM_END",
-				"NEW_FRAME",
-				"WAS_DRAWN",
-				"OBJ_DEAD",
-				"AUTO_STOP_DOOR",
-				"ANIM_MASTER_ROT",
-				"FALLING",
-				"IS_TARGETABLE",
-				"IS_BLINKING",
-				"DRAW_SHADOW",
-				"ANIM_MASTER_GRAVITY",
-				"SKATING",
-				"OK_RENVOIE",
-				"LEFT_JUMP",
-				"RIGHT_JUMP",
-				"WAIT_SUPER_HIT",
-				"TRACK_MASTER_ROT",
-				"FLY_JETPACK",
-				"DONT_PICK_CODE_JEU",
-				"MANUAL_INTER_FRAME",
-				"WAIT_COORD",
-				"CHECK_FALLING"};
 			if (ImGui::BeginTable("##workflags", 6)) {
-				for (int i = 0; i < ARRAYSIZE(Names); ++i) {
-					ImGui::TableNextColumn();
-					ImGui::CheckboxFlags(Names[i], (uint32_t *)&actor->_workFlags, (1 << i));
-				}
+				DynamicFlagsStruct &flags = actor->_workFlags;
+				flags.bWaitHitFrame = actorFlagCheckbox("WAIT_HIT_FRAME", flags.bWaitHitFrame);
+				flags.bIsHitting = actorFlagCheckbox("OK_HIT", flags.bIsHitting);
+				flags.bAnimEnded = actorFlagCheckbox("ANIM_END", flags.bAnimEnded);
+				flags.bAnimNewFrame = actorFlagCheckbox("NEW_FRAME", flags.bAnimNewFrame);
+				flags.bWasDrawn = actorFlagCheckbox("WAS_DRAWN", flags.bWasDrawn);
+				flags.bIsDead = actorFlagCheckbox("OBJ_DEAD", flags.bIsDead);
+				flags.bIsSpriteMoving = actorFlagCheckbox("AUTO_STOP_DOOR", flags.bIsSpriteMoving);
+				flags.bIsRotationByAnim = actorFlagCheckbox("ANIM_MASTER_ROT", flags.bIsRotationByAnim);
+				flags.bIsFalling = actorFlagCheckbox("FALLING", flags.bIsFalling);
+				flags.bIsTargetable = actorFlagCheckbox("IS_TARGETABLE", flags.bIsTargetable);
+				flags.bIsBlinking = actorFlagCheckbox("IS_BLINKING", flags.bIsBlinking);
+				flags.bWasWalkingBeforeFalling = actorFlagCheckbox("DRAW_SHADOW", flags.bWasWalkingBeforeFalling);
+				flags.bANIM_MASTER_GRAVITY = actorFlagCheckbox("ANIM_MASTER_GRAVITY", flags.bANIM_MASTER_GRAVITY);
+				flags.bSKATING = actorFlagCheckbox("SKATING", flags.bSKATING);
+				flags.bOK_RENVOIE = actorFlagCheckbox("OK_RENVOIE", flags.bOK_RENVOIE);
+				flags.bLEFT_JUMP = actorFlagCheckbox("LEFT_JUMP", flags.bLEFT_JUMP);
+				flags.bRIGHT_JUMP = actorFlagCheckbox("RIGHT_JUMP", flags.bRIGHT_JUMP);
+				flags.bWAIT_SUPER_HIT = actorFlagCheckbox("WAIT_SUPER_HIT", flags.bWAIT_SUPER_HIT);
+				flags.bTRACK_MASTER_ROT = actorFlagCheckbox("TRACK_MASTER_ROT", flags.bTRACK_MASTER_ROT);
+				flags.bFLY_JETPACK = actorFlagCheckbox("FLY_JETPACK", flags.bFLY_JETPACK);
+				flags.bDONT_PICK_CODE_JEU = actorFlagCheckbox("DONT_PICK_CODE_JEU", flags.bDONT_PICK_CODE_JEU);
+				flags.bMANUAL_INTER_FRAME = actorFlagCheckbox("MANUAL_INTER_FRAME", flags.bMANUAL_INTER_FRAME);
+				flags.bWAIT_COORD = actorFlagCheckbox("WAIT_COORD", flags.bWAIT_COORD);
+				flags.bCHECK_FALLING = actorFlagCheckbox("CHECK_FALLING", flags.bCHECK_FALLING);
 				ImGui::EndTable();
 			}
 		}
 		if (ImGui::CollapsingHeader("Flags")) {
-			static const char *Names[] = {
-				"CHECK_OBJ_COL",
-				"CHECK_BRICK_COL",
-				"CHECK_ZONE",
-				"SPRITE_CLIP",
-				"PUSHABLE",
-				"COL_BASSE",
-				"CHECK_CODE_JEU",
-				"CHECK_WATER_COL",
-				"0x000100",
-				"INVISIBLE",
-				"SPRITE_3D",
-				"OBJ_FALLABLE",
-				"NO_SHADOW",
-				"OBJ_BACKGROUND",
-				"OBJ_CARRIER",
-				"MINI_ZV",
-				"POS_INVALIDE",
-				"NO_CHOC",
-				"ANIM_3DS",
-				"NO_PRE_CLIP",
-				"OBJ_ZBUFFER",
-				"OBJ_IN_WATER",
-			};
 			if (ImGui::BeginTable("##staticflags", 6)) {
-				for (int i = 0; i < ARRAYSIZE(Names); ++i) {
-					ImGui::TableNextColumn();
-					ImGui::CheckboxFlags(Names[i], (uint32_t *)&actor->_flags, (1 << i));
-				}
+				StaticFlagsStruct &flags = actor->_flags;
+				flags.bComputeCollisionWithObj = actorFlagCheckbox("CHECK_OBJ_COL", flags.bComputeCollisionWithObj);
+				flags.bComputeCollisionWithBricks = actorFlagCheckbox("CHECK_BRICK_COL", flags.bComputeCollisionWithBricks);
+				flags.bCheckZone = actorFlagCheckbox("CHECK_ZONE", flags.bCheckZone);
+				flags.bSpriteClip = actorFlagCheckbox("SPRITE_CLIP", flags.bSpriteClip);
+				flags.bCanBePushed = actorFlagCheckbox("PUSHABLE", flags.bCanBePushed);
+				flags.bComputeLowCollision = actorFlagCheckbox("COL_BASSE", flags.bComputeLowCollision);
+				flags.bCanDrown = actorFlagCheckbox("CHECK_CODE_JEU", flags.bCanDrown);
+				flags.bComputeCollisionWithFloor = actorFlagCheckbox("CHECK_WATER_COL", flags.bComputeCollisionWithFloor);
+				flags.bUnk0100 = actorFlagCheckbox("0x000100", flags.bUnk0100);
+				flags.bIsInvisible = actorFlagCheckbox("INVISIBLE", flags.bIsInvisible);
+				flags.bSprite3D = actorFlagCheckbox("SPRITE_3D", flags.bSprite3D);
+				flags.bObjFallable = actorFlagCheckbox("OBJ_FALLABLE", flags.bObjFallable);
+				flags.bNoShadow = actorFlagCheckbox("NO_SHADOW", flags.bNoShadow);
+				flags.bIsBackgrounded = actorFlagCheckbox("OBJ_BACKGROUND", flags.bIsBackgrounded);
+				flags.bIsCarrierActor = actorFlagCheckbox("OBJ_CARRIER", flags.bIsCarrierActor);
+				flags.bUseMiniZv = actorFlagCheckbox("MINI_ZV", flags.bUseMiniZv);
+				flags.bHasInvalidPosition = actorFlagCheckbox("POS_INVALIDE", flags.bHasInvalidPosition);
+				flags.bNoElectricShock = actorFlagCheckbox("NO_CHOC", flags.bNoElectricShock);
+				flags.bHasSpriteAnim3D = actorFlagCheckbox("ANIM_3DS", flags.bHasSpriteAnim3D);
+				flags.bNoPreClipping = actorFlagCheckbox("NO_PRE_CLIP", flags.bNoPreClipping);
+				flags.bHasZBuffer = actorFlagCheckbox("OBJ_ZBUFFER", flags.bHasZBuffer);
+				flags.bHasZBufferInWater = actorFlagCheckbox("OBJ_IN_WATER", flags.bHasZBufferInWater);
 				ImGui::EndTable();
 			}
 		}

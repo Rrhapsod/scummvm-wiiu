@@ -1,0 +1,34 @@
+--- a/cmake/deps.cmake
++++ b/cmake/deps.cmake
+@@ -15,7 +15,7 @@
+ endif(MBROLA_BIN)
+ if (SONIC_LIB AND SONIC_INC)
+   set(HAVE_LIBSONIC ON)
+-else()
++elseif(NOT DEFINED USE_LIBSONIC OR USE_LIBSONIC)
+   FetchContent_Declare(sonic-git
+     GIT_REPOSITORY https://github.com/waywardgeek/sonic.git
+     GIT_TAG fbf75c3d6d846bad3bb3d456cbc5d07d9fd8c104
+--- a/src/libespeak-ng/CMakeLists.txt
++++ b/src/libespeak-ng/CMakeLists.txt
+@@ -47,7 +47,7 @@
+ 
+ if (NOT MSVC)
+   target_compile_options(espeak-ng PRIVATE
+-    "-fPIC"
++    "$<$<BOOL:${BUILD_SHARED_LIBS}>:-fPIC>"
+     "-fvisibility=hidden"
+     "-fno-exceptions"
+     "-fwrapv"
+--- a/src/ucd-tools/CMakeLists.txt
++++ b/src/ucd-tools/CMakeLists.txt
+@@ -7,6 +7,8 @@
+   src/tostring.c
+ )
+ # enable PIC in order to embed libucd.a in a .so
+-set_property(TARGET ucd PROPERTY POSITION_INDEPENDENT_CODE ON)
++if(BUILD_SHARED_LIBS)
++  set_property(TARGET ucd PROPERTY POSITION_INDEPENDENT_CODE ON)
++endif()
+ 
+ target_include_directories(ucd PUBLIC src/include)

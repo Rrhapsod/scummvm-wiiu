@@ -1,6 +1,17 @@
 # ScummVM 2026.4.0 desktop parity on Wii U
 
-**Baseline checked on 2026-11-22.** I compared the released 64-bit Ubuntu and Windows packages with the exact 0.9.0 Aroma candidate. Both PCs contain **113 runtime engine families**. The Wii U links **19 of those families**, leaving **94 families to integrate**. Several of the 19 still have missing subengines or media paths. Family counts measure the executable’s contents. Game compatibility and speed need a game edition, a scene and a hardware result.
+**Wii U 1.0.0, December 16, 2026.** I compared the released 64-bit Ubuntu
+and Windows packages with the Wii U builds. The 0.9.0 baseline below
+had 19 families. The 1.0.0 release includes the other 94 and links all
+113 desktop runtime families, including MacVenture, AGS, Grim, Stark and
+Wintermute 3D. I verified all 126 desktop detectors, the 23 default subengine
+switches plus Monkey4, and the 51 named Ubuntu resource entries. The feature
+string now includes AAC, A/52, GIF, VPX, FriBidi, MikMod, TTS, OpenGL with
+shaders, cloud, libcurl, SDL_net and ENet. OpenGL uses software rendering.
+The exact game tests, network limits and desktop-only features are recorded
+in the [1.0.0 test notes](TEST-1.0.0.md).
+
+## Historical 0.9.0 comparison
 
 | What is being counted | Desktop reference | Wii U candidate |
 | --- | --- | --- |

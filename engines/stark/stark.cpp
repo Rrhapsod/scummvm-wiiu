@@ -103,7 +103,13 @@ Common::Error StarkEngine::run() {
 	gfx->init();
 
 	if (!gfx->supportsModdedAssets() && Settings::isAssetsModEnabled()) {
+#ifdef WIIU
+		// The Wii U defaults to TinyGL. Resource loaders already use the
+		// original assets on this driver, including for imported targets.
+		debug(1, "Stark: using original assets with the Wii U software renderer");
+#else
 		GUI::displayErrorDialog(_("Software renderer does not support modded assets"));
+#endif
 	}
 
 	checkRecommendedDatafiles();

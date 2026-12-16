@@ -764,8 +764,6 @@ bool MacResManager::getFinderInfoFromAppleDouble(SeekableReadStream *stream, Mac
 }
 
 bool MacResManager::readAndValidateMacBinaryHeader(SeekableReadStream &stream, byte (&infoHeader)[MBI_INFOHDR]) {
-	int resForkOffset = -1;
-
 	if (stream.read(infoHeader, MBI_INFOHDR) != MBI_INFOHDR)
 		return false;
 
@@ -787,27 +785,16 @@ bool MacResManager::readAndValidateMacBinaryHeader(SeekableReadStream &stream, b
 	if (checkSum != READ_BE_UINT16(&infoHeader[124]))
 		return false;
 
-	if (infoHeader[MBI_ZERO1] == 0 && infoHeader[MBI_ZERO2] == 0 &&
-		infoHeader[MBI_ZERO3] == 0 && infoHeader[MBI_NAMELEN] <= MAXNAMELEN) {
-
-		// Pull out fork lengths
-		uint32 dataSize = READ_BE_UINT32(infoHeader + MBI_DFLEN);
-		uint32 rsrcSize = READ_BE_UINT32(infoHeader + MBI_RFLEN);
-
-		uint32 dataSizePad = (((dataSize + 127) >> 7) << 7);
-		// Files produced by ISOBuster are not padded, thus, compare with the actual size
-		// uint32 rsrcSizePad = (((rsrcSize + 127) >> 7) << 7);
-
-		// Length check
-		if (MBI_INFOHDR + dataSizePad + rsrcSize <= (uint32)stream.size()) {
-			resForkOffset = MBI_INFOHDR + dataSizePad;
-		}
-	}
-
-	if (resForkOffset < 0)
+	if (infoHeader[MBI_ZERO1] || infoHeader[MBI_ZERO2] || infoHeader[MBI_ZERO3] ||
+	    infoHeader[MBI_NAMELEN] > MAXNAMELEN)
 		return false;
 
-	return true;
+	const int64 dataSize = READ_BE_UINT32(infoHeader + MBI_DFLEN);
+	const int64 resourceSize = READ_BE_UINT32(infoHeader + MBI_RFLEN);
+	// Only a following resource fork needs a 128-byte boundary. Data-only
+	// MacBinary files in the Uninvited demo end at the last data byte.
+	const int64 dataSpan = resourceSize ? (dataSize + 127) & ~int64(127) : dataSize;
+	return MBI_INFOHDR + dataSpan + resourceSize <= stream.size();
 }
 
 bool MacResManager::isMacBinary(SeekableReadStream &stream) {

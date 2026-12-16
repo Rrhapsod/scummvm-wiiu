@@ -1,0 +1,98 @@
+--- a/include/c99_alloca.h
++++ b/include/c99_alloca.h
+@@ -35,7 +35,7 @@
+ 
+ #  define alloca _alloca
+ 
+-#elif defined(__sun) || defined(__CYGWIN__)
++#elif defined(__sun) || defined(__CYGWIN__) || defined(__WIIU__)
+ 
+ #  include <alloca.h>
+ 
+--- a/include/c11/threads_posix.h
++++ b/include/c11/threads_posix.h
+@@ -44,7 +44,9 @@
+     Otherwise use mtx_trylock() + *busy loop* emulation.
+ */
+ #if !defined(__CYGWIN__) && !defined(__APPLE__) && !defined(__NetBSD__)
++#if !defined(__WIIU__)
+ #define EMULATED_THREADS_USE_NATIVE_TIMEDLOCK
++#endif
+ #endif
+ 
+ 
+--- a/src/mesa/main/imports.c
++++ b/src/mesa/main/imports.c
+@@ -44,6 +44,9 @@
+ 
+ #include <stdio.h>
+ #include <stdarg.h>
++#ifdef __WIIU__
++#undef HAVE_POSIX_MEMALIGN
++#endif
+ #include "c99_math.h"
+ #include "util/rounding.h" /* for _mesa_roundeven */
+ #include "imports.h"
+--- a/src/mesa/main/format_utils.c
++++ b/src/mesa/main/format_utils.c
+@@ -222,7 +222,7 @@
+    int src_num_channels = 0, dst_num_channels = 0;
+    uint8_t (*tmp_ubyte)[4];
+    float (*tmp_float)[4];
+-   uint32_t (*tmp_uint)[4];
++   GLuint (*tmp_uint)[4];
+    int bits;
+    size_t row;
+ 
+@@ -279,7 +279,7 @@
+             assert(_mesa_is_format_integer_color(src_format));
+             for (row = 0; row < height; ++row) {
+                _mesa_unpack_uint_rgba_row(src_format, width,
+-                                          src, (uint32_t (*)[4])dst);
++                                          src, (GLuint (*)[4])dst);
+                src += src_stride;
+                dst += dst_stride;
+             }
+@@ -311,7 +311,7 @@
+             assert(_mesa_is_format_integer_color(dst_format));
+             for (row = 0; row < height; ++row) {
+                _mesa_pack_uint_rgba_row(dst_format, width,
+-                                        (const uint32_t (*)[4])src, dst);
++                                        (const GLuint (*)[4])src, dst);
+                src += src_stride;
+                dst += dst_stride;
+             }
+@@ -471,7 +471,7 @@
+       } else {
+          for (row = 0; row < height; ++row) {
+             _mesa_pack_uint_rgba_row(dst_format, width,
+-                                     (const uint32_t (*)[4])tmp_uint + row * width, dst);
++                                     (const GLuint (*)[4])tmp_uint + row * width, dst);
+             dst += dst_stride;
+          }
+       }
+--- a/src/mesa/drivers/osmesa/osmesa.c
++++ b/src/mesa/drivers/osmesa/osmesa.c
+@@ -886,6 +886,10 @@
+ OSMesaMakeCurrent( OSMesaContext osmesa, void *buffer, GLenum type,
+                    GLsizei width, GLsizei height )
+ {
++   if (!osmesa && !buffer) {
++      _mesa_make_current(NULL, NULL, NULL);
++      return GL_TRUE;
++   }
+    if (!osmesa || !buffer ||
+        width < 1 || height < 1 ||
+        width > SWRAST_MAX_WIDTH || height > SWRAST_MAX_HEIGHT) {
+--- a/src/mapi/glapi/glapi_gentable.c
++++ b/src/mapi/glapi/glapi_gentable.c
+@@ -1,3 +1,4 @@
++#ifndef __WIIU__ /* Static OSMesa uses no DSO dispatch tables. */
+ /* DO NOT EDIT - This file generated automatically by gl_gentable.py (from Mesa) script */
+ 
+ /*
+@@ -20098,3 +20099,4 @@
+     return disp;
+ }
+ 
++#endif

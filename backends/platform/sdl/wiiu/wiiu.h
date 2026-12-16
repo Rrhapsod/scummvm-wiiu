@@ -36,6 +36,7 @@ public:
 	void engineDone() override;
 	void quit() override;
 	bool hasFeature(Feature f) override;
+	bool openUrl(const Common::String &url) override;
 	void setFeatureState(Feature f, bool enable) override;
 	bool getFeatureState(Feature f) override;
 	void setVirtualKeyboardText(const Common::U32String &text) override;

@@ -36,7 +36,6 @@ private:
 	WiiUUSBStorage(const WiiUUSBStorage &) = delete;
 	WiiUUSBStorage &operator=(const WiiUUSBStorage &) = delete;
 	bool _attempted;
-	bool _initialized;
 	bool _mounted;
 	const char *_status;
 };

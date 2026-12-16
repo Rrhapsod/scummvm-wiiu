@@ -133,8 +133,9 @@ void DownloadDLCsDialog::handleTickle() {
 		}
 	}
 
-	if (_errorLabel->getLabel() != DLCMan._errorText) {
-		_errorLabel->setLabel(DLCMan._errorText);
+	const Common::U32String errorText(DLCMan._errorText);
+	if (_errorLabel->getLabel() != errorText) {
+		_errorLabel->setLabel(errorText);
 		g_gui.scheduleTopDialogRedraw();
 	}
 

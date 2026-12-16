@@ -20,6 +20,8 @@
  */
 
 
+#include <sysapp/switch.h>
+
 #include "backends/platform/sdl/wiiu/wiiu.h"
 #include "backends/platform/sdl/wiiu/wiiu-usb.h"
 #include "backends/platform/sdl/wiiu/release-version.h"
@@ -30,11 +32,20 @@
 #include "backends/saves/default/default-saves.h"
 #include "common/config-manager.h"
 #include "common/fs.h"
+#ifdef USE_TTS
+#include "backends/platform/sdl/wiiu/wiiu-tts.h"
+#include "common/text-to-speech.h"
+#endif
 #include "common/textconsole.h"
 
 static const char *const kDataRoot = "/vol/external01/scummvm";
 
 OSystem_WiiU::~OSystem_WiiU() {
+#ifdef USE_TTS
+	// Join synthesis before SDL tears down the mixer.
+	delete _textToSpeechManager;
+	_textToSpeechManager = nullptr;
+#endif
 	// Discard text while the event source/window still exist, before SDL's
 	// base destructor tears down graphics, audio and finally the video device.
 	setFeatureState(kFeatureVirtualKeyboard, false);
@@ -89,6 +100,9 @@ void OSystem_WiiU::initBackend() {
 		_savefileManager = new DefaultSaveFileManager(Common::Path(kDataRoot).join("saves"));
 	_eventSource = new WiiUEventSource();
 	OSystem_SDL::initBackend();
+#ifdef USE_TTS
+	_textToSpeechManager = createWiiUSpeechManager(getMixer());
+#endif
 	logMessage(LogMessageType::kInfo, "ScummVM Wii U port " WIIU_PORT_VERSION "\n");
 	WIIU_TRACE("BUILD " WIIU_PORT_VERSION "; automatic lifecycle tracing enabled");
 	debug(0, "Wii U SDL backend initialized; config and default saves under %s", kDataRoot);
@@ -98,10 +112,22 @@ void OSystem_WiiU::initBackend() {
 bool OSystem_WiiU::hasFeature(Feature f) {
 	if (f == kFeatureVirtualKeyboard)
 		return SDL_HasScreenKeyboardSupport() == SDL_TRUE;
-	if (f == kFeatureFullscreenMode || f == kFeatureIconifyWindow ||
-	    f == kFeatureClipboardSupport || f == kFeatureOpenUrl)
+	if (f == kFeatureOpenUrl)
+		return true;
+	if (f == kFeatureFullscreenMode || f == kFeatureIconifyWindow || f == kFeatureClipboardSupport)
 		return false;
 	return OSystem_SDL::hasFeature(f);
+}
+
+bool OSystem_WiiU::openUrl(const Common::String &url) {
+	if (!url.hasPrefixIgnoreCase("https://") && !url.hasPrefixIgnoreCase("http://"))
+		return false;
+
+	Common::String address(url);
+	SysAppBrowserArgs args = {};
+	args.url = address.begin();
+	args.urlSize = address.size() + 1;
+	return SYSSwitchToBrowserForViewer(&args) == 0;
 }
 
 void OSystem_WiiU::setFeatureState(Feature f, bool enable) {

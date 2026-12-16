@@ -93,6 +93,9 @@ MODULE_OBJS += \
 endif
 
 ifdef WIIU
+ifdef USE_TTS
+MODULE_OBJS += wiiu/wiiu-tts.o
+endif
 MODULE_OBJS += \
 	wiiu/wiiu-main.o \
 	wiiu/wiiu-usb.o \

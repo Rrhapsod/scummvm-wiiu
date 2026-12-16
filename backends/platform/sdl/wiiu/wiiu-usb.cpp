@@ -23,11 +23,72 @@
 #define FORBIDDEN_SYMBOL_ALLOW_ALL
 #include "backends/platform/sdl/wiiu/wiiu-usb.h"
 
+#include <coreinit/ios.h>
 #include <fat.h>
+#include <mocha/fsa.h>
 #include <mocha/mocha.h>
 #include <sys/iosupport.h>
 
-WiiUUSBStorage::WiiUUSBStorage() : _attempted(false), _initialized(false), _mounted(false),
+namespace {
+
+// libfat's callbacks have no context parameter. The app owns a single usb:.
+// Open each logical device explicitly: Mocha's default USB interface stops
+// at the first successful raw open, even when that disk has no FAT volume.
+IOSHandle usbClient = -1;
+int32_t usbDevice = -1;
+bool writesEnabled = false;
+
+bool deviceOpen() {
+	return usbDevice >= 0;
+}
+
+bool readSectors(sec_t sector, uint32_t count, void *buffer) {
+	return deviceOpen() && FSAEx_RawReadEx(usbClient, buffer, 512, count, sector, usbDevice) >= 0;
+}
+
+bool writeSectors(sec_t sector, uint32_t count, const void *buffer) {
+	// libfat may try to update FSInfo during discovery or a failed mount.
+	return writesEnabled && FSAEx_RawWriteEx(usbClient, buffer, 512, count, sector, usbDevice) >= 0;
+}
+
+bool closeDevice() {
+	writesEnabled = false;
+	if (deviceOpen()) {
+		FSAEx_RawCloseEx(usbClient, usbDevice);
+		usbDevice = -1;
+	}
+	if (usbClient >= 0) {
+		IOS_Close(usbClient);
+		usbClient = -1;
+	}
+	return true;
+}
+
+const DISC_INTERFACE usbDisc = {
+	DEVICE_TYPE_WII_U_USB,
+	FEATURE_MEDIUM_CANREAD | FEATURE_MEDIUM_CANWRITE | FEATURE_WII_U_USB,
+	deviceOpen, deviceOpen, readSectors, writeSectors, deviceOpen, closeDevice
+};
+
+bool mountDevice(const char *path) {
+	usbClient = IOS_Open("/dev/fsa", IOS_OPEN_READWRITE);
+	if (usbClient < 0)
+		return false;
+
+	// First valid partition, bounded 128 KiB sector cache. Leave SD to WUT.
+	if (Mocha_UnlockFSClientEx(usbClient) != MOCHA_RESULT_SUCCESS ||
+	    FSAEx_RawOpenEx(usbClient, path, &usbDevice) < 0 ||
+	    !fatMount("usb", &usbDisc, 0, 4, 64)) {
+		closeDevice();
+		return false;
+	}
+	writesEnabled = true;
+	return true;
+}
+
+} // namespace
+
+WiiUUSBStorage::WiiUUSBStorage() : _attempted(false), _mounted(false),
 	_status("not attempted") {
 }
 
@@ -46,18 +107,16 @@ void WiiUUSBStorage::mount() {
 		_status = "Mocha API unavailable; SD remains available";
 		return;
 	}
-	_initialized = true;
-	// One FAT USB drive, first valid partition, bounded 128 KiB sector cache.
-	// Do not call fatInitDefault: it would also try to own/remount the SD.
-	_mounted = fatMount("usb", &Mocha_usb_disc_interface, 0, 4, 64);
-	_status = _mounted ? "FAT USB mounted at usb:/ (games and optional saves)" :
-		"no readable FAT USB partition; SD remains available";
-	if (!_mounted) {
-		// fatMount can fail after opening the raw device.
-		Mocha_usb_disc_interface.shutdown();
+	if (mountDevice("/dev/usb01")) {
+		_status = "FAT USB mounted at usb:/ from /dev/usb01";
+	} else if (mountDevice("/dev/usb02")) {
+		_status = "FAT USB mounted at usb:/ from /dev/usb02";
+	} else {
+		_status = "no readable FAT USB partition on usb01 or usb02; SD remains available";
 		Mocha_DeInitLibrary();
-		_initialized = false;
+		return;
 	}
+	_mounted = true;
 }
 
 WiiUUSBStorage::~WiiUUSBStorage() {
@@ -65,8 +124,7 @@ WiiUUSBStorage::~WiiUUSBStorage() {
 		// main keeps this object alive until engines, save manager, mixer,
 		// timers and SDL have all finished. Flush before closing raw access.
 		fatUnmount("usb:");
-		Mocha_usb_disc_interface.shutdown();
-	}
-	if (_initialized)
+		closeDevice();
 		Mocha_DeInitLibrary();
+	}
 }

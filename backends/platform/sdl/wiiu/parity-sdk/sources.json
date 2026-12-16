@@ -1,0 +1,66 @@
+{
+  "SDL2_net-2.2.0.tar.gz": {
+    "url": "https://www.libsdl.org/projects/SDL_net/release/SDL2_net-2.2.0.tar.gz",
+    "sha256": "4e4a891988316271974ff4e9585ed1ef729a123d22c08bd473129179dc857feb",
+    "directory": "SDL2_net-2.2.0"
+  },
+  "a52dec_0.7.4.orig.tar.gz": {
+    "url": "https://deb.debian.org/debian/pool/main/a/a52dec/a52dec_0.7.4.orig.tar.gz",
+    "sha256": "a21d724ab3b3933330194353687df82c475b5dfb997513eef4c25de6c865ec33",
+    "directory": "a52dec"
+  },
+  "curl-8.23.0.tar.xz": {
+    "url": "https://curl.se/download/curl-8.23.0.tar.xz",
+    "sha256": "8dadd7d2536a314f982ad05a651b713f426bf7d02cc2c76cffb9796f2218e6c5",
+    "directory": "curl"
+  },
+  "espeak-ng-data_s390x.deb": {
+    "url": "https://deb.debian.org/debian/pool/main/e/espeak-ng/espeak-ng-data_1.52.0+dfsg-5_s390x.deb",
+    "sha256": "3e67ddafe3d053e35c466ea1c6008d7fadc95392333227c0f1995cc3808a3cc8"
+  },
+  "espeak-ng_1.52.0+dfsg.orig.tar.gz": {
+    "url": "https://deb.debian.org/debian/pool/main/e/espeak-ng/espeak-ng_1.52.0+dfsg.orig.tar.gz",
+    "sha256": "d2a886bae3547a15c52801cb37e415230834a7ee7f9a57352b98d60454d97cea",
+    "directory": "espeak"
+  },
+  "faad2_2.11.2.orig.tar.gz": {
+    "url": "https://deb.debian.org/debian/pool/main/f/faad2/faad2_2.11.2.orig.tar.gz",
+    "sha256": "3fcbd305e4abd34768c62050e18ca0986f7d9c5eca343fb98275418013065c0e",
+    "directory": "faad2"
+  },
+  "fribidi_1.0.16.orig.tar.xz": {
+    "url": "https://deb.debian.org/debian/pool/main/f/fribidi/fribidi_1.0.16.orig.tar.xz",
+    "sha256": "1b1cde5b235d40479e91be2f0e88a309e3214c8ab470ec8a2744d82a5a9ea05c",
+    "directory": "fribidi"
+  },
+  "giflib_5.2.2.orig.tar.gz": {
+    "url": "https://deb.debian.org/debian/pool/main/g/giflib/giflib_5.2.2.orig.tar.gz",
+    "sha256": "be7ffbd057cadebe2aa144542fd90c6838c6a083b5e8a9048b8ee3b66b29d5fb",
+    "directory": "giflib"
+  },
+  "libmikmod_3.3.13.orig.tar.gz": {
+    "url": "https://deb.debian.org/debian/pool/main/libm/libmikmod/libmikmod_3.3.13.orig.tar.gz",
+    "sha256": "9fc1799f7ea6a95c7c5882de98be85fc7d20ba0a4a6fcacae11c8c6b382bb207",
+    "directory": "libmikmod"
+  },
+  "libmpc_0.1~r495.orig.tar.gz": {
+    "url": "https://deb.debian.org/debian/pool/main/libm/libmpc/libmpc_0.1~r495.orig.tar.gz",
+    "sha256": "5182d7a30eec1b338cafc9c1706d663a6c8dc217b1d90187054512074f662202",
+    "directory": "musepack"
+  },
+  "libvpx_1.15.2.orig.tar.gz": {
+    "url": "https://deb.debian.org/debian/pool/main/libv/libvpx/libvpx_1.15.2.orig.tar.gz",
+    "sha256": "26fcd3db88045dee380e581862a6ef106f49b74b6396ee95c2993a260b4636aa",
+    "directory": "libvpx"
+  },
+  "mbedtls-3.6.8.tar.bz2": {
+    "url": "https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-3.6.8/mbedtls-3.6.8.tar.bz2",
+    "sha256": "bc54b818e87f49c0b3281dd85d24adaede0e63b4e822e3fbd49c005a38b9595b",
+    "directory": "tls"
+  },
+  "mesa-10.6.9.tar.xz": {
+    "url": "https://archive.mesa3d.org/older-versions/10.x/10.6.9/mesa-10.6.9.tar.xz",
+    "sha256": "b04c4de6280b863babc2929573da17218d92e9e4ba6272d548d135415723e8c3",
+    "directory": "mesa"
+  }
+}

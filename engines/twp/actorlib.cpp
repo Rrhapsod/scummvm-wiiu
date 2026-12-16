@@ -115,7 +115,7 @@ static SQInteger actorAt(HSQUIRRELVM v) {
 			return sq_throwerror(v, "failed to get x");
 		if (SQ_FAILED(sqget(v, 4, y)))
 			return sq_throwerror(v, "failed to get y");
-		debugC(kDebugActScript, "actorAt %s room %lld, %lld", actor->_key.c_str(), x, y);
+		debugC(kDebugActScript, "actorAt %s room " _PRINT_INT_FMT ", " _PRINT_INT_FMT, actor->_key.c_str(), x, y);
 		actor->stopWalking();
 		actor->_node->setPos(Math::Vector2d(x, y));
 		return 0;
@@ -136,7 +136,7 @@ static SQInteger actorAt(HSQUIRRELVM v) {
 		SQInteger dir = 0;
 		if ((numArgs == 6) && SQ_FAILED(sqget(v, 6, dir)))
 			return sq_throwerror(v, "failed to get direction");
-		debugC(kDebugActScript, "actorAt %s, pos = (%lld,%lld), dir = %lld", actor->_key.c_str(), x, y, dir);
+		debugC(kDebugActScript, "actorAt %s, pos = (" _PRINT_INT_FMT "," _PRINT_INT_FMT "), dir = " _PRINT_INT_FMT, actor->_key.c_str(), x, y, dir);
 		actor->stopWalking();
 		actor->_node->setPos(Math::Vector2d(x, y));
 		actor->setFacing(getFacing(dir, actor->getFacing()));
@@ -921,7 +921,7 @@ static SQInteger sayLineAt(HSQUIRRELVM v) {
 	if (SQ_FAILED(sqget(v, 6, text)))
 		return sq_throwerror(v, "failed to get text");
 
-	debugC(kDebugActScript, "saylineAt: (%lld,%lld) text=%s color=%s duration=%f", x, y, text.c_str(), color.toStr().c_str(), duration);
+	debugC(kDebugActScript, "saylineAt: (" _PRINT_INT_FMT "," _PRINT_INT_FMT ") text=%s color=%s duration=%f", x, y, text.c_str(), color.toStr().c_str(), duration);
 	g_twp->sayLineAt(Math::Vector2d(x, y), color, actor, duration, text);
 	return 0;
 }

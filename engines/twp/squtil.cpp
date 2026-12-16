@@ -334,7 +334,7 @@ int sqparamCount(HSQUIRRELVM v, HSQOBJECT obj, const Common::String &name) {
 	}
 	SQInteger nparams, nfreevars;
 	sq_getclosureinfo(v, -1, &nparams, &nfreevars);
-	debugC(kDebugGame, "%s function found with %lld parameters", name.c_str(), nparams);
+	debugC(kDebugGame, "%s function found with " _PRINT_INT_FMT " parameters", name.c_str(), nparams);
 	sq_settop(v, top);
 	return nparams;
 }

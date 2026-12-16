@@ -74,7 +74,7 @@ static SQInteger _startthread(HSQUIRRELVM v, bool global) {
 	if (SQ_SUCCEEDED(sq_getclosurename(v, 2)))
 		sq_getstring(v, -1, &name);
 
-	Common::String threadName = Common::String::format("%s %s (%lld)", name == nullptr ? "<anonymous>" : name, _stringval(_closure(closureObj)->_function->_sourcename), _closure(closureObj)->_function->_lineinfos->_line);
+	Common::String threadName = Common::String::format("%s %s (" _PRINT_INT_FMT ")", name == nullptr ? "<anonymous>" : name, _stringval(_closure(closureObj)->_function->_sourcename), _closure(closureObj)->_function->_lineinfos->_line);
 	Common::SharedPtr<Thread> t(new Thread(threadName, global, threadObj, envObj, closureObj, Common::move(args)));
 	sq_pop(vm, 1);
 	if (name)
@@ -336,12 +336,12 @@ static SQInteger breakwhilerunning(HSQUIRRELVM v) {
 	SQInteger id = 0;
 	if ((sq_gettype(v, 2) == OT_INTEGER) && SQ_FAILED(sqget(v, 2, id)))
 		return sq_throwerror(v, "failed to get id");
-	debugC(kDebugSysScript, "breakwhilerunning: %lld", id);
+	debugC(kDebugSysScript, "breakwhilerunning: " _PRINT_INT_FMT, id);
 
 	Common::SharedPtr<ThreadBase> t = sqthread(id);
 	if (!t) {
 		if (!g_twp->_resManager->isSound(id)) {
-			warning("thread and sound not found: %lld", id);
+			warning("thread and sound not found: " _PRINT_INT_FMT, id);
 			return 0;
 		}
 		return breakwhilecond(
@@ -474,7 +474,7 @@ static SQInteger cutscene(HSQUIRRELVM v) {
 	}
 
 	Common::SharedPtr<ThreadBase> parentThread = sqthread(v);
-	Common::String cutsceneName = Common::String::format("%s (%lld)", _stringval(_closure(closure)->_function->_sourcename), _closure(closure)->_function->_lineinfos->_line);
+	Common::String cutsceneName = Common::String::format("%s (" _PRINT_INT_FMT ")", _stringval(_closure(closure)->_function->_sourcename), _closure(closure)->_function->_lineinfos->_line);
 	Common::SharedPtr<Cutscene> cutscene(new Cutscene(cutsceneName, parentThread->getId(), threadObj, closure, closureOverride, envObj));
 	g_twp->_cutscene = cutscene;
 
@@ -556,7 +556,7 @@ static SQInteger exCommand(HSQUIRRELVM v) {
 		return 1;
 		break;
 	default:
-		warning("exCommand(%lld) not implemented", cmd);
+		warning("exCommand(" _PRINT_INT_FMT ") not implemented", cmd);
 		break;
 	}
 	return 0;
@@ -641,7 +641,7 @@ static SQInteger sysInputState(HSQUIRRELVM v) {
 		g_twp->_inputState.setState((InputStateFlag)state);
 		return 0;
 	}
-	return sq_throwerror(v, Common::String::format("inputState with %lld arguments not implemented", numArgs).c_str());
+	return sq_throwerror(v, Common::String::format("inputState with " _PRINT_INT_FMT " arguments not implemented", numArgs).c_str());
 }
 
 static SQInteger inputVerbs(HSQUIRRELVM v) {

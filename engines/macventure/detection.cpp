@@ -52,8 +52,8 @@ static const ADGameDescription gameDescriptions[] = {
 	IIGSGAME("deja_vu2", "", "DEJAVUII", "d:f6ef6ead871d4d1cc0f6cf840f48b63f", 69047),
 	IIGSGAME("uninvited", "", "UNINVITED", "d:45924ea00ea4ef088e00db0ee774b8df", 101376),
 
-	// Misc
-	MACDEMO("uninvited", "Demo", "Uninvited Demo", "e53adca77d773dca926f61faac68df86", 53119),
+	// The detector hashes the first 5000 bytes of resource-fork data.
+	MACDEMO("uninvited", "Demo", "Uninvited Demo", "9722e1dbd198757c38b2fb208b5286a8", 53119),
 	AD_TABLE_END_MARKER
 };
 

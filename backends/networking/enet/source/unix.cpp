@@ -38,6 +38,14 @@ int inet_aton(const char *cp, struct in_addr *addr)
 
 #endif
 
+#ifdef __WIIU__
+#include <sys/select.h>
+#define HAS_SOCKLEN_T 1
+#ifndef SOMAXCONN
+#define SOMAXCONN 8
+#endif
+#endif
+
 #ifdef __APPLE__
 #ifdef HAS_POLL
 #undef HAS_POLL
@@ -378,6 +386,7 @@ enet_socket_set_option (ENetSocket socket, ENetSocketOption option, int value)
             result = setsockopt (socket, SOL_SOCKET, SO_SNDBUF, (char *) & value, sizeof (int));
             break;
 
+#ifdef SO_RCVTIMEO
         case ENET_SOCKOPT_RCVTIMEO:
         {
             struct timeval timeVal;
@@ -387,6 +396,8 @@ enet_socket_set_option (ENetSocket socket, ENetSocketOption option, int value)
             break;
         }
 
+#endif
+#ifdef SO_SNDTIMEO
         case ENET_SOCKOPT_SNDTIMEO:
         {
             struct timeval timeVal;
@@ -396,6 +407,7 @@ enet_socket_set_option (ENetSocket socket, ENetSocketOption option, int value)
             break;
         }
 
+#endif
         case ENET_SOCKOPT_NODELAY:
             result = setsockopt (socket, IPPROTO_TCP, TCP_NODELAY, (char *) & value, sizeof (int));
             break;
@@ -479,6 +491,81 @@ enet_socket_destroy (ENetSocket socket)
       close (socket);
 }
 
+#ifdef __WIIU__
+// WUT exposes contiguous datagrams. ENet submits headers and payload separately.
+static const size_t maxUdpPayload = 65507;
+
+static size_t datagramSize(const ENetBuffer *buffers, size_t count) {
+    size_t total = 0;
+    for (size_t i = 0; i < count; ++i) {
+        if (buffers[i].dataLength > maxUdpPayload - total)
+            return maxUdpPayload + 1;
+        total += buffers[i].dataLength;
+    }
+    return total;
+}
+
+int enet_socket_send(ENetSocket socket, const ENetAddress *address,
+                     const ENetBuffer *buffers, size_t count) {
+    size_t size = datagramSize(buffers, count);
+    if (size > maxUdpPayload) return -1;
+    unsigned char local[ENET_PROTOCOL_MAXIMUM_MTU];
+    unsigned char *heap = NULL;
+    const void *data = local;
+    if (count == 1) {
+        data = buffers[0].data;
+    } else {
+        if (size > sizeof(local) && !(heap = (unsigned char *)malloc(size))) return -1;
+        unsigned char *dst = heap ? heap : local;
+        data = dst;
+        for (size_t i = 0; i < count; ++i) {
+            if (buffers[i].dataLength) memcpy(dst, buffers[i].data, buffers[i].dataLength);
+            dst += buffers[i].dataLength;
+        }
+    }
+    struct sockaddr_in sin = {};
+    if (address) {
+        sin.sin_family = AF_INET;
+        sin.sin_port = htons(address->port);
+        sin.sin_addr.s_addr = address->host;
+    }
+    int sent = sendto(socket, data, size, 0, address ? (struct sockaddr *)&sin : NULL,
+                      address ? sizeof(sin) : 0);
+    if (sent < 0 && errno == EWOULDBLOCK) sent = 0;
+    free(heap);
+    return sent;
+}
+
+int enet_socket_receive(ENetSocket socket, ENetAddress *address,
+                        ENetBuffer *buffers, size_t count) {
+    const size_t capacity = datagramSize(buffers, count);
+    // The extra byte distinguishes a truncated packet from an exact fit.
+    size_t size = capacity < maxUdpPayload ? capacity + 1 : maxUdpPayload;
+    unsigned char local[ENET_PROTOCOL_MAXIMUM_MTU + 1];
+    unsigned char *data = size <= sizeof(local) ? local : (unsigned char *)malloc(size);
+    if (!data) return -1;
+    struct sockaddr_in sin = {};
+    socklen_t alen = sizeof(sin);
+    int received = recvfrom(socket, data, size, 0, (struct sockaddr *)&sin, &alen);
+    if (received >= 0 && (size_t)received <= capacity) {
+        size_t offset = 0;
+        for (size_t i = 0; offset < (size_t)received; ++i) {
+            size_t length = (size_t)received - offset;
+            if (length > buffers[i].dataLength) length = buffers[i].dataLength;
+            if (length) memcpy(buffers[i].data, data + offset, length);
+            offset += length;
+        }
+        if (address) {
+            address->host = sin.sin_addr.s_addr;
+            address->port = ntohs(sin.sin_port);
+        }
+    } else {
+        received = (received < 0 && errno == EWOULDBLOCK) ? 0 : -1;
+    }
+    if (data != local) free(data);
+    return received;
+}
+#else
 int
 enet_socket_send (ENetSocket socket,
                   const ENetAddress * address,
@@ -571,6 +658,8 @@ enet_socket_receive (ENetSocket socket,
 
     return recvLength;
 }
+
+#endif
 
 int
 enet_socketset_select (ENetSocket maxSocket, ENetSocketSet * readSet, ENetSocketSet * writeSet, enet_uint32 timeout)

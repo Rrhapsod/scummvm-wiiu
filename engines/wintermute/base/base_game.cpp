@@ -610,6 +610,13 @@ bool BaseGame::initialize2() { // we know whether we are going to be accelerated
 	// When playing 2D, TinyGL is not really TinyGL but software and is always available
 	if (!_playing3DGame) {
 		availableRendererTypes |= Graphics::kRendererTypeTinyGL;
+	} else {
+		// The 3D TinyGL renderer has no implementation.
+		availableRendererTypes &= ~Graphics::kRendererTypeTinyGL;
+		if (!availableRendererTypes) {
+			warning("Wintermute 3D requires an OpenGL renderer");
+			return STATUS_FAILED;
+		}
 	}
 #endif
 
@@ -628,14 +635,6 @@ bool BaseGame::initialize2() { // we know whether we are going to be accelerated
 		_renderer3D = makeOpenGL3DRenderer(this);
 	}
 #endif // defined(USE_OPENGL_GAME)
-#if defined(USE_TINYGL)
-	if (!force2dRenderer && matchingRendererType == Graphics::kRendererTypeTinyGL) {
-		if (_playing3DGame) {
-			warning("3D software renderer is not supported yet");
-			_renderer3D = nullptr;//makeTinyGL3DRenderer(this);
-		}
-	}
-#endif // defined(USE_TINYGL)
 	_useD3D = _renderer3D != nullptr;
 	_renderer = _renderer3D;
 

@@ -1,5 +1,21 @@
 # FAT USB dependencies for the October 28, 2026 candidate
 
+## Device selection in the December 15, 2026 build of 1.0.0
+
+The Wii U backend uses the same libmocha raw FSA calls as the SDK driver.
+It tries `/dev/usb01` and then `/dev/usb02` until libfat mounts a volume.
+These names refer to logical devices. A successful raw open can still lead
+to a failed FAT mount, for example on a Wii U formatted disk. The port
+closes each failed device and client before retrying and blocks writes until
+libfat registers the mount. Only one volume appears as `usb:/`. With two FAT
+disks the first successful mount wins. This selection runs once at startup.
+
+The owner tests in `tests/usb/run.py` exercise both device orders, read
+errors, write gating, client cleanup and exit flushing with a mock transport.
+The hardware check with WFS and FAT32 is described in [the 1.0.0 test notes](TEST-1.0.0.md).
+
+## Historical 0.8.0 setup
+
 For final **0.8.0**, use `build-release.sh` with the complete stabilized
 Pointer + USB SDK profile described in README.WIIU. It retains these patches
 with candidate diagnostics off. I subsequently confirmed the Pointer and USB
