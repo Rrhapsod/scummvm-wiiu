@@ -25,6 +25,12 @@
 #include "common/textconsole.h"
 #include "common/queue.h"
 #include "common/util.h"
+#if defined(WIIU_101) && defined(USE_VORBIS)
+#include "backends/platform/sdl/wiiu/wiiu-talkie.h"
+#include "common/config-manager.h"
+#include "common/memstream.h"
+#include "common/system.h"
+#endif
 
 #include "audio/audiostream.h"
 #include "audio/decoders/flac.h"
@@ -65,6 +71,41 @@ static const StreamFileFormat STREAM_FILEFORMATS[] = {
 	{ "WAV",          ".wav",  makeWAVStream },
 };
 
+#if defined(WIIU_101) && defined(USE_VORBIS)
+static bool isMonkeyCDTrack(const Common::String &name) {
+	return WiiUTalkie::isTrack(name) && ConfMan.get("gameid") == "monkey" &&
+	       ConfMan.get("engineid") == "scumm" && ConfMan.get("extra").hasPrefix("Unofficial SE Talkie");
+}
+
+// The CD manager opens tracks independently of the indexed .sog speech.
+// Keep compressed bytes only for the lifetime of this decoder.
+static Common::SeekableReadStream *bufferMonkeyTrack(Common::File *file, const Common::Path &filename) {
+	const int64 size = file->size();
+	const uint32 start = g_system->getMillis();
+	Common::SeekableReadStream *source = file;
+	if (size > 0 && size <= 4 * 1024 * 1024) {
+		byte *data = (byte *)malloc((uint32)size);
+		if (data) {
+			if (file->read(data, (uint32)size) == (uint32)size && !file->err()) {
+				source = new Common::MemoryReadStream(data, (uint32)size, DisposeAfterUse::YES);
+			} else {
+				free(data);
+				file->clearErr();
+				if (!file->seek(0)) {
+					file->close();
+					if (!file->open(filename))
+						return nullptr;
+				}
+			}
+		}
+	}
+	debug(0, "Wii U music: %s bytes=%lld buffered=%d read=%lu ms",
+	      filename.toString('/').c_str(), (long long)size, (int)(source != file),
+	      (unsigned long)(g_system->getMillis() - start));
+	return source;
+}
+#endif
+
 SeekableAudioStream *SeekableAudioStream::openStreamFile(const Common::Path &basename) {
 	SeekableAudioStream *stream = nullptr;
 	Common::File *fileHandle = new Common::File();
@@ -73,8 +114,21 @@ SeekableAudioStream *SeekableAudioStream::openStreamFile(const Common::Path &bas
 		Common::Path filename = basename.append(STREAM_FILEFORMATS[i].fileExtension);
 		fileHandle->open(filename);
 		if (fileHandle->isOpen()) {
-			// Create the stream object
-			stream = STREAM_FILEFORMATS[i].openStreamFile(fileHandle, DisposeAfterUse::YES);
+			Common::SeekableReadStream *source = fileHandle;
+#if defined(WIIU_101) && defined(USE_VORBIS)
+			if (STREAM_FILEFORMATS[i].openStreamFile == makeVorbisStream && isMonkeyCDTrack(basename.toString('/'))) {
+				source = bufferMonkeyTrack(fileHandle, filename);
+				if (!source)
+					break;
+				if (source != fileHandle) {
+					delete fileHandle;
+					fileHandle = nullptr;
+					stream = makeTalkieVorbisStream(source);
+					break;
+				}
+			}
+#endif
+			stream = STREAM_FILEFORMATS[i].openStreamFile(source, DisposeAfterUse::YES);
 			fileHandle = nullptr;
 			break;
 		}

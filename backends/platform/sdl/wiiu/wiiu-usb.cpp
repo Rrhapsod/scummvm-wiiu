@@ -88,6 +88,11 @@ bool mountDevice(const char *path) {
 
 } // namespace
 
+WiiUUSBStorage &WiiUUSBStorage::instance() {
+	static WiiUUSBStorage storage;
+	return storage;
+}
+
 WiiUUSBStorage::WiiUUSBStorage() : _attempted(false), _mounted(false),
 	_status("not attempted") {
 }
@@ -119,12 +124,19 @@ void WiiUUSBStorage::mount() {
 	_mounted = true;
 }
 
+void WiiUUSBStorage::unmount() {
+	if (!_mounted)
+		return;
+
+	// Keep raw writes enabled until libfat has flushed its sector cache.
+	fatUnmount("usb:");
+	closeDevice();
+	Mocha_DeInitLibrary();
+	_mounted = false;
+	_status = "unmounted";
+}
+
 WiiUUSBStorage::~WiiUUSBStorage() {
-	if (_mounted) {
-		// main keeps this object alive until engines, save manager, mixer,
-		// timers and SDL have all finished. Flush before closing raw access.
-		fatUnmount("usb:");
-		closeDevice();
-		Mocha_DeInitLibrary();
-	}
+	// Fallback for an early exit before normal backend teardown.
+	unmount();
 }

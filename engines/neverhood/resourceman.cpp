@@ -34,6 +34,23 @@ ResourceMan::ResourceMan() {
 }
 
 ResourceMan::~ResourceMan() {
+	// Streams borrow the archives' files and mutexes. Release their owners
+	// here, while the game filesystem is still mounted.
+	for (BlbArchive *archive : _archives)
+		delete archive;
+	for (NhcArchive *archive : _nhcArchives)
+		delete archive;
+
+	for (const auto &entry : _data) {
+		ResourceData *resource = entry._value;
+		if (resource) {
+			delete[] resource->data;
+			delete resource;
+		}
+	}
+#ifdef WIIU_101
+	debug(0, "Wii U Neverhood: released %u BLB and %u NHC archives", _archives.size(), _nhcArchives.size());
+#endif
 }
 
 void ResourceMan::addArchive(const Common::Path &filename, bool isOptional) {

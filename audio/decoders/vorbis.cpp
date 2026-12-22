@@ -31,6 +31,9 @@
 
 #include "common/textconsole.h"
 #include "common/util.h"
+#ifdef WIIU_101
+#include "backends/platform/sdl/wiiu/wiiu-talkie.h"
+#endif
 
 namespace Audio {
 
@@ -177,6 +180,13 @@ bool VorbisStream::refill() {
 		} else {
 			len_left -= result;
 			read_pos += result;
+#ifdef WIIU_101
+			// One ov_read returns at most one Vorbis packet. Let readBuffer
+			// request another only when needed instead of decoding 4096
+			// samples in a burst while the mixer holds its lock.
+			if (_packetRefill)
+				break;
+#endif
 		}
 	}
 
@@ -202,6 +212,20 @@ SeekableAudioStream *makeVorbisStream(
 		return s;
 	}
 }
+
+#ifdef WIIU_101
+SeekableAudioStream *makeTalkieVorbisStream(Common::SeekableReadStream *clip) {
+	// Keep the initial prefill on the caller thread. Only opt in for the
+	// in-memory music and speech streams created by the Talkie path.
+	VorbisStream *stream = new VorbisStream(clip, DisposeAfterUse::YES);
+	if (stream->endOfData()) {
+		delete stream;
+		return nullptr;
+	}
+	stream->enablePacketRefill();
+	return stream;
+}
+#endif
 
 } // End of namespace Audio
 

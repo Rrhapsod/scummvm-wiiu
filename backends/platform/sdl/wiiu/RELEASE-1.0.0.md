@@ -40,7 +40,9 @@ for testers with an existing RPX loader. I have yet to verify it outside Aroma.
 ## What I tested
 
 On December 16 the corrected Aroma candidate started on my Wii U. The log
-shows a FAT mount, The Neverhood (Windows, English) and a clean exit.
+shows a FAT mount, The Neverhood (Windows, English) and log closure.
+On December 17 I clarified that direct Quit froze before the Wii U Menu
+appeared. The application closes the log before SDL finishes shutdown.
 The final executable has a different version string and hash. I verified
 the engine list, resources, loader layout and embedded RPX locally.
 The network and cloud features are compiled in. HTTPS failed an entropy

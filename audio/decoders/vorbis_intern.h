@@ -65,7 +65,15 @@ protected:
 	const int16 *_bufferEnd;
 	const int16 *_pos;
 
+#ifdef WIIU
+	// Keep the layout identical in the decoder and its subclasses.
+	bool _packetRefill = false;
+#endif
+
 public:
+#ifdef WIIU
+	void enablePacketRefill() { _packetRefill = true; }
+#endif
 	VorbisStream(Common::SeekableReadStream *inStream, DisposeAfterUse::Flag dispose);
 	~VorbisStream();
 

@@ -1,4 +1,4 @@
-# SDK for the 1.0.0 release
+# SDK for Wii U 1.0.0 and 1.0.1
 
 The isolated SDK starts with the 0.9.0 media profile. I kept its compiler,
 WUT libraries, nine SDL input/lifecycle patches, FAT32 support and media
@@ -15,8 +15,16 @@ From the shared workspace in Bash, run
 export WIIU_SDK_ROOT="$PWD/sdk/versions/r51-wut1.9.1-sdl2.32.7-parity-1.0.0"
 source sdk/env.sh
 bash sdk/doctor.sh
-bash scummvm/work/scummvm/backends/platform/sdl/wiiu/build-1.0.0.sh
+export PARITY_SDL_ROOT="$PWD/sdk/sources/scummvm-parity-1.0.0"
+bash scummvm/work/scummvm/backends/platform/sdl/wiiu/build-1.0.1.sh
 ```
+
+For 1.0.1 I reuse the 1.0.0 SDK profile. Keep the matching sdl-osmesa
+source tree and sdl-osmesa-build CMake directory under PARITY_SDL_ROOT.
+I apply sdl2-exit.patch to a temporary driver copy and link it into the
+application. The installed SDK stays unchanged. The build applies -O2
+to selected audio and game files, including Blade Runner obstacles.cpp.
+Use a separate build directory for each profile and release.
 
 JOBS selects make parallelism. WIIU_BUILD_DIR and WIIU_PACKAGE_DIR override
 the build tree and release directory. To repeat verification and packaging

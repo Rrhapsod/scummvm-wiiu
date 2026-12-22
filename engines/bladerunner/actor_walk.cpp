@@ -20,6 +20,9 @@
  */
 
 #include "bladerunner/actor_walk.h"
+#ifdef WIIU_101
+#include "common/debug.h"
+#endif
 
 #include "bladerunner/bladerunner.h"
 
@@ -63,6 +66,10 @@ bool ActorWalk::setup(int actorId, bool runFlag, const Vector3 &from, const Vect
 	*arrived = false;
 
 	int r = nextOnPath(actorId, from, to, next);
+#ifdef WIIU_101
+	if (actorId == kActorMcCoy)
+		debug(0, "Wii U McCoy: from=(%.2f,%.2f) to=(%.2f,%.2f) path=%d run=%d", from.x, from.z, to.x, to.z, r, (int)runFlag);
+#endif
 
 	if (r == 0) {
 		if (actorId != 0) {
@@ -123,6 +130,13 @@ bool ActorWalk::setup(int actorId, bool runFlag, const Vector3 &from, const Vect
 
 bool ActorWalk::tick(int actorId, float stepDistance, bool mustReachWalkDestination) {
 	bool walkboxFound;
+#ifdef WIIU_101
+	// Sample movement without writing a log record on every animation frame.
+	static unsigned ticks = 0;
+	if (actorId == kActorMcCoy && ticks++ % 16 == 0)
+		debug(0, "Wii U McCoy: pos=(%.2f,%.2f) next=(%.2f,%.2f) step=%.4f status=%d facing=%d",
+			_current.x, _current.z, _next.x, _next.z, stepDistance, _status, _facing);
+#endif
 
 	if (_status == 5) {
 		if (mustReachWalkDestination) {

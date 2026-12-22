@@ -29,7 +29,9 @@ class WiiUUSBStorage {
 public:
 	WiiUUSBStorage();
 	~WiiUUSBStorage();
+	static WiiUUSBStorage &instance();
 	void mount();
+	void unmount();
 	const char *root() const { return _mounted ? "usb:/" : nullptr; }
 	const char *status() const { return _status; }
 private:

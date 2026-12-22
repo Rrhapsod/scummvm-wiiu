@@ -23,6 +23,10 @@
 
 #include "common/func.h"
 #include "common/debug.h"
+#ifdef WIIU_101
+#include "backends/platform/sdl/wiiu/wiiu-talkie.h"
+#include "common/system.h"
+#endif
 #include "common/debug-channels.h"
 #include "common/config-manager.h"
 
@@ -685,6 +689,34 @@ QualifiedGameList EngineManager::findGameInLoadedPlugins(const Common::String &g
 	return results;
 }
 
+#ifdef WIIU_101
+// Only skip further probes for an identified, standalone Talkie folder.
+// Keep full detection for mixed collections, unknown variants and add-ons.
+static bool isStandaloneTalkie(const DetectedGame &game, const Common::FSList &files) {
+	if (game.engineId != "scumm" || game.gameId != "monkey" || game.hasUnknownFiles ||
+	    !game.extra.hasPrefix("Unofficial SE Talkie"))
+		return false;
+
+	bool index = false, data = false, speech = false;
+	for (const auto &file : files) {
+		if (file.isDirectory())
+			return false;
+		Common::String name = file.getName();
+		name.toLowercase();
+		if (name == "monkey.000")
+			index = true;
+		else if (name == "monkey.001")
+			data = true;
+		else if (name == "monkey.sog")
+			speech = true;
+		else if (name != "readme.txt" && name != "monkey.cfg" &&
+		         !(name.hasSuffix(".ogg") && WiiUTalkie::isTrack(name.substr(0, name.size() - 4))))
+			return false;
+	}
+	return index && data && speech;
+}
+#endif
+
 DetectionResults EngineManager::detectGames(const Common::FSList &fslist, uint32 skipADFlags, bool skipIncomplete) {
 	DetectedGames candidates;
 
@@ -701,13 +733,27 @@ DetectionResults EngineManager::detectGames(const Common::FSList &fslist, uint32
 		MetaEngineDetection &metaEngine = plugin->get<MetaEngineDetection>();
 		// set the debug flags
 		DebugMan.addAllDebugChannels(metaEngine.getDebugChannels());
+#ifdef WIIU_101
+		const uint32 started = g_system->getMillis();
+#endif
 		DetectedGames engineCandidates = metaEngine.detectGames(fslist, skipADFlags, skipIncomplete);
+#ifdef WIIU_101
+		const uint32 elapsed = g_system->getMillis() - started;
+		if (elapsed >= 50)
+			debug(0, "Wii U detection: %s took %lu ms", plugin->getName(), (unsigned long)elapsed);
+#endif
 
 		for (uint i = 0; i < engineCandidates.size(); i++) {
 			engineCandidates[i].path = fslist.begin()->getParent().getPath();
 			engineCandidates[i].shortPath = fslist.begin()->getParent().getDisplayName();
 			candidates.push_back(engineCandidates[i]);
 		}
+#ifdef WIIU_101
+		if (engineCandidates.size() == 1 && candidates.size() == 1 && isStandaloneTalkie(candidates[0], fslist)) {
+			debug(0, "Wii U detection: standalone Monkey Island Talkie");
+			break;
+		}
+#endif
 	}
 
 	// Close all archives that were opened during detection

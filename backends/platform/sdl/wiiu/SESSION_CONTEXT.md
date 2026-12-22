@@ -1,14 +1,153 @@
 # Wii U port — start here in a new chat
 
-Last verified locally: **2026-12-16**. This is a compact handoff, not the full
+Last verified locally: **2026-12-21**. This is a compact handoff, not the full
 conversation or proof that every earlier test still applies. Recheck Git/files
 before acting; the current user request takes precedence over old next steps.
+
+## 1.0.1 prepared with MT-32 update, 2026-12-21
+
+I staged 47 files over 34ef7aa4. Renan handles the commit, pushes, tag
+and publication. See `work/releases/1.0.1/PUBLISH.md` for the guide and
+five assets. Use `build-1.0.1.sh` with the parity SDK. The release rules
+keep -O2 for Blade Runner obstacles, the MT-32 driver and all Munt objects.
+
+I installed and verified only the WUHB (b9dc99fe) on SD. The earlier
+04abb0f2 is in the Aroma ZIP in `work/candidates/1.0.1-before-mt32-20261221/`.
+My PowerPC comparison gave identical PCM with fewer instructions in the
+sampled render calls. In Cemu I checked MT-32 ROM reads and Quit with
+Fate of Atlantis and Ultimate Talkie without external music. I also
+checked both Blade Runner saves. See plan §§75–76 and
+`work/logs/mt32-20261221/`.
+
+I heard smooth MT-32 music on my Wii U with the 1.0.1 release WUHB.
+The SD configuration identifies Fate of Atlantis as the last selection
+with MT-32 enabled. The log shows the MT-32 fallback and a normal exit.
+I refreshed the release notes, guide and checksums with the same tested
+executables. See plan §77 and `work/logs/1.0.1-console-20261221/`.
+The Spanish Blade Runner edition, the full external Talkie soundtrack
+and other reported MT-32 titles still need hardware checks.
+
+## Neverhood confirmed on hardware and Blade Runner investigation, 2026-12-21
+
+I confirmed direct **+ → Quit** from the full English USB Neverhood to a
+responsive Wii U Menu on ce4cf249. The matching SD log shows seven BLBs
+released before USB shutdown, ProcUI exiting and the exit handler.
+
+I reproduced Blade Runner walking in place on the published 1.0.0 in
+Cemu 2.6 with English data, restored content, both Spanish saves and a
+fresh game. The installed ce4cf249 moves in all three cases, including
+a verified run in CT01. I isolated the workaround to compiling
+`engines/bladerunner/obstacles.o` at `-O2`. I checked the change without
+logging against the original archive. Keep that override in the next
+standard build when dropping `regression-test.mk`. The Spanish edition
+on physical hardware remains unverified. See plan §§73–74 and
+`work/logs/blade-20261221/{notes.md,RETEST.md,check.sh}`. I left the
+physical SD, engine sources and release files unchanged.
+
+## Talkie and Neverhood candidate installed, 2026-12-21
+
+I installed only the WUHB from `work/candidates/1.0.1-talkie-20261220/`
+(ce4cf249) and verified the full SD readback. The previous 4d1757de is in
+`work/candidates/1.0.1-quit-20261218/`. See the outer AGENTS.md for my
+standing permission to install future checked ScummVM test builds.
+
+I verified Add Game, speech with and without synthetic Ogg tracks, and
+direct Neverhood demo Quit in Cemu. My host decoder comparison matched
+every tested sample. I still need the reported real soundtrack on Wii U.
+See plan §72, TEST-1.0.1.md and `work/logs/talkie-20261220/`.
+
+## Neverhood archive cleanup, 2026-12-20
+
+On my Wii U, launcher Quit works on 4d1757de but **+ → Quit** in the
+full USB game leaves the Wii U Menu loading. I found that ResourceMan
+leaked its archives. I now stop the mixer and free the owned files and
+buffers before USB teardown. I retained the normal WUT finalizer and
+superseded the uninstalled e3da8d9d experiment below.
+
+I built `work/candidates/1.0.1-neverhood-20261220/ScummVM.wuhb` (cd76ac5f).
+On emulated SD in Cemu I measured two demo BLB files still open at the
+menu request on 4d1757de and zero on cd76ac5f. Return to Launcher and
+launcher Quit also passed on cd76ac5f. My SD still has 4d1757de. I need
+a console check of direct Quit with the full USB game and a responsive
+Wii U Menu. See TEST-1.0.1.md, plan §71 and `work/logs/neverhood-20261220/`.
+
+## Wii U Menu loading and streamed music, 2026-12-20
+
+I confirmed that the SD still has 4d1757de. After I quit The Neverhood
+on USB, the Wii U Menu loading icon kept spinning indefinitely. The
+log reached the exit handler after
+SDL_Quit and backend destruction. I confirmed that quitting from the
+launcher without starting a game returned normally on my Wii U. The SD
+log covers only The Neverhood. I still need to distinguish direct Quit
+from returning to the launcher after playing and then quitting.
+
+I built `work/candidates/1.0.1-handoff-20261220/ScummVM.wuhb` (e3da8d9d).
+I left the SD unchanged. This experiment defers final SD mount and heap
+reclamation to process termination on clean foreground exit. It also
+buffers Monkey Island Ogg CD tracks up to 4 MiB. In Cemu I verified
+launcher Quit, direct Quit from the Neverhood demo and playback requests
+for synthetic tracks 22 and 17 with Talkie v1.02. I still need console
+tests and real streamed music. See plan §70, TEST-1.0.1.md and
+`work/logs/quit-20261220/`.
+
+## Direct Quit follow-up, 2026-12-18
+
+I verified f056c6f7 on SD. Monkey Island Talkie v1.02 ran smoothly for
+me. The Neverhood still froze on Wii U after direct Quit. The hardware
+log reached ProcUI EXITING and video quit returned. The five-second
+timeout seen in Cemu did not fire on hardware. The previous build had
+no markers for the remaining shutdown steps.
+
+I built `work/candidates/1.0.1-quit-20261218/ScummVM.wuhb` (4d1757de)
+for the existing December 17 test installation. Keep the Classic ZIP.
+This candidate restores normal SDL controller shutdown before video and
+closes WUT sockets once before asking for the menu in the foreground.
+It logs the rest of SDL_Quit, backend destruction and an exit handler.
+I verified direct Quit from the English demo in Cemu via the timeout.
+Hardware confirmation with the full USB game is pending. Preserve the
+entire log before relaunch. See TEST-1.0.1.md, plan §69 and
+`work/logs/quit-20261218/`. After approval I replaced only the SD WUHB
+with 4d1757de and verified the full readback. The prior f056c6f7 is in
+`work/candidates/1.0.1-exit-20261217/`. See the December 20 test above.
+
+## 1.0.1 direct Quit test, 2026-12-17
+
+On Wii U I applied both themes and could not reproduce the Blade Runner
+report with 79cd0d18. The Neverhood still froze on **+ → Quit**. The SD
+log confirms that USB cleanup returned before the ordinary log closed.
+
+I built `work/candidates/1.0.1-exit-20261217/` (WUHB f056c6f7). Only the
+WUHB changes from 79cd0d18. Use TEST-1.0.1.md and regression-test.mk for
+the local SDL driver patch. A standard parity SDK build omits that patch.
+I kept the shared SDK and published assets unchanged. In Cemu 2.6 the
+previous WUHB stayed open after direct Quit from the Neverhood demo.
+This test reached coreinit.exit(0) via the five-second foreground timeout.
+The December 18 hardware result above supersedes that emulated result.
+See plan §68 and `work/logs/exit-20261217/`.
+
+## Earlier 1.0.1 regression test, 2026-12-17
+
+I clarified the 1.0.0 candidate result. In The Neverhood, **+ → Quit**
+froze the Wii U before it returned to the system menu, even though the
+log closed. No new SD session was available. The 1.0.0 release is at
+34ef7aa4. I kept its archives unchanged. For the test on top of that
+installation use `work/candidates/1.0.1-test-20261217/` (WUHB 79cd0d18).
+Only the WUHB and scummclassic.zip change. See TEST-1.0.1.md and plan §67.
+
+I reproduced the missing DLCPathClearButton in both Classic variants
+on the release WUHB. Both now open Global Options in Cemu without voice
+data. The new test unmounts USB before SDL asks for the system menu.
+Uninvited reached log closure after direct Quit in Cemu without Mocha.
+I need physical testing of the menu handoff and the original reports for
+Monkey Island 1 Talkie Ogg and Blade Runner, including the affected save.
+The small speech cache, -O2 comparison and diagnostic logs use the test
+makefile. Evidence is in `work/logs/regression-20261217/`.
 
 ## 1.0.0 prepared for my commit, 2026-12-16
 
 I confirmed physical startup on Aroma with the corrected candidate
 `7a89a796`. My December 16 SD log shows FAT on /dev/usb01, The Neverhood
-(Windows, English) and successful shutdown. The final WUHB `fd6f0ed3`
+(Windows, English) and log closure. The final WUHB `fd6f0ed3`
 has the release version string. I checked the launcher, Uninvited demo,
 in-game menu and clean exit in Cemu 2.6. The exact release still needs
 physical testing. RPX outside Aroma and online services remain unverified.

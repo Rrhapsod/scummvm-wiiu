@@ -20,18 +20,56 @@
  */
 
 
+#ifdef WIIU_101
+#include <proc_ui/procui.h>
+#include <stdlib.h>
+#endif
 #include "backends/platform/sdl/wiiu/wiiu.h"
+#include "backends/platform/sdl/wiiu/wiiu-diagnostics.h"
 #include "base/main.h"
 #include "backends/platform/sdl/wiiu/wiiu-usb.h"
 
+#ifdef WIIU_101
+// This parity build links WUT's socket runtime in addition to SDL_net.
+// Both the backend and CRT run on the main thread. Preserve the original
+// finalizer on early exits and never invoke it twice.
+extern "C" void __real___fini_wut_socket();
+static bool socketsClosed;
+
+extern "C" void __wrap___fini_wut_socket() {
+	if (!socketsClosed) {
+		__real___fini_wut_socket();
+		socketsClosed = true;
+	}
+}
+
+void wiiuCloseSocketsBeforeMenu() {
+	if (ProcUIIsRunning() && ProcUIInForeground() && !ProcUIInShutdown()) {
+		WIIU_ExitTrace("closing WUT sockets");
+		__wrap___fini_wut_socket();
+		WIIU_ExitTrace("WUT sockets closed");
+	}
+}
+
+static void traceExitHandlers() {
+	WIIU_ExitTrace("reached early-registered exit handler");
+}
+#endif
+
 int main(int argc, char *argv[]) {
 	// WUT's CRT initializes libc and the SD filesystem. SDL owns ProcUI/GX2.
-	// Static lifetime also covers SDL quit/fatalError paths using exit().
-	static WiiUUSBStorage usb;
+#ifdef WIIU_101
+	// Registered before the app's static owners, called after their cleanup.
+	atexit(traceExitHandlers);
+#endif
+	WiiUUSBStorage &usb = WiiUUSBStorage::instance();
 	usb.mount();
 	g_system = new OSystem_WiiU(usb);
 	g_system->init();
 	const int result = scummvm_main(argc, argv);
 	g_system->destroy();
+#ifdef WIIU_101
+	WIIU_ExitTrace("backend destroyed, returning from main");
+#endif
 	return result;
 }

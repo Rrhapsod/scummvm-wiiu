@@ -1,9 +1,9 @@
 ScummVM Wii U / Aroma — experimental SDL2 port
 =============================================
 
-Version 1.0.0 includes 113 runtime engine families on ScummVM 2026.4.0.
-I verified Aroma startup, a FAT mount and The Neverhood on the corrected
-candidate. See README.md and RELEASE-1.0.0.md for controls and limitations.
+Version 1.0.1 includes 113 runtime engine families on ScummVM 2026.4.0.
+I verified direct Quit from The Neverhood on the December 20 candidate.
+See README.md and RELEASE-1.0.1.md for controls and limitations.
 Merge the entire package when upgrading from a previous release.
 
 Large executables and the Aroma code heap
@@ -42,7 +42,8 @@ Release SDK selection
   export WIIU_SDK_ROOT="$PWD/sdk/versions/r51-wut1.9.1-sdl2.32.7-parity-1.0.0"
   source sdk/env.sh
   bash sdk/doctor.sh
-  bash scummvm/work/scummvm/backends/platform/sdl/wiiu/build-1.0.0.sh
+  export PARITY_SDL_ROOT="$PWD/sdk/sources/scummvm-parity-1.0.0"
+  bash scummvm/work/scummvm/backends/platform/sdl/wiiu/build-1.0.1.sh
 Run these commands from the shared workspace. For a standalone checkout,
 see parity-sdk/README.md. Activate an equivalent SDK and run the same
 helper from the backend directory. Use a fresh build tree for SDK changes.
@@ -98,7 +99,7 @@ do not replace an existing scummvm directory or delete existing saves.
   scummvm/data/          themes, translations and enabled engine data
   scummvm/doc/           licenses and this document
 
-For community testing without Aroma the 1.0.0 helper writes a separate
+For community testing without Aroma the 1.0.1 helper writes a separate
 experimental ZIP containing wiiu/apps/scummvm/ScummVM.rpx, meta.xml,
 the same data and documentation, and README-RPX.md. I have yet to test
 this RPX through a non-Aroma loader.

@@ -24,6 +24,9 @@
 
 #include "backends/platform/sdl/sdl.h"
 #include "backends/platform/sdl/wiiu/wiiu-diagnostics.h"
+#ifdef WIIU
+#include "backends/platform/sdl/wiiu/wiiu-usb.h"
+#endif
 #include "common/config-manager.h"
 #include "gui/EventRecorder.h"
 #include "common/taskbar.h"
@@ -164,7 +167,15 @@ OSystem_SDL::~OSystem_SDL() {
 
 	_timerManager = nullptr;
 
-	WIIU_TRACE("QUIT after timer manager; closing log next (SDL_Quit follows, not traced)");
+#ifdef WIIU
+	// SDL_Quit can launch the system menu and wait for ProcUI. Release
+	// owned raw FAT handles first, after the last save/audio/timer user.
+	if (WiiUUSBStorage::instance().root()) {
+		logMessage(LogMessageType::kInfo, "Wii U shutdown: flushing USB before SDL shutdown\n");
+		WiiUUSBStorage::instance().unmount();
+		logMessage(LogMessageType::kInfo, "Wii U shutdown: USB cleanup returned\n");
+	}
+#endif
 	delete _logger;
 	_logger = nullptr;
 
@@ -177,7 +188,16 @@ OSystem_SDL::~OSystem_SDL() {
 	if (_initedSDLnet) SDLNet_Quit();
 #endif
 
+#if defined(WIIU) && defined(WIIU_101)
+	// Use SDL's normal controller/joystick teardown before its video driver
+	// requests the system menu. SDL_net has released its own reference.
+	wiiuCloseSocketsBeforeMenu();
+	WIIU_ExitTrace("entering SDL_Quit");
+#endif
 	SDL_Quit();
+#if defined(WIIU) && defined(WIIU_101)
+	WIIU_ExitTrace("SDL_Quit returned");
+#endif
 }
 
 void OSystem_SDL::init() {

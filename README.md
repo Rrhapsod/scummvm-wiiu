@@ -1,4 +1,4 @@
-# ScummVM for Wii U / Aroma — v1.0.0
+# ScummVM for Wii U / Aroma — v1.0.1
 
 ![ScummVM icon](dists/psp2/icon0.png)
 
@@ -6,18 +6,22 @@ A community-developed, native ScummVM port for **Nintendo Wii U running Aroma**.
 Launch **ScummVM** directly from the Wii U Menu and play using the GamePad
 touchscreen, analog stick and buttons, or Wii Remote IR Pointer. **No RetroArch required.**
 
-This is an **unofficial, experimental port**, not an official ScummVM release.
-I built **Wii U 1.0.0** on **ScummVM 2026.4.0**. It includes all **113 runtime
-engine families** in the Windows and Ubuntu builds I compared, up from 19 in
-0.9.0. Game compatibility and performance still vary. You supply the games
-and any MT-32 ROMs.
+I maintain this unofficial community port for **Wii U / Aroma**.
+Version **1.0.1** uses ScummVM 2026.4.0 and retains the 113 runtime engine
+families from 1.0.0. You supply the games and any MT-32 ROMs.
 
-This version adds MacVenture, Neverhood, Wintermute 3D and more. It also
-fixes per-game button capture and tries both logical USB devices for one
-FAT32 drive. When upgrading, merge the entire Aroma ZIP onto your SD card
-so the new engine data, keyboard, shaders and speech files are installed.
+I fixed McCoy walking in place in Blade Runner, a freeze when quitting
+The Neverhood and missing controls in both Classic themes. I also changed
+how Monkey Island 1 Ultimate Talkie loads Ogg speech and music. I restored
+the 0.9.0 compiler settings for MT-32 synthesis to address reports of
+audio stutter. In my Wii U test, the music played smoothly in Indiana
+Jones and the Fate of Atlantis with MT-32 enabled.
 
-See the [1.0.0 release notes](backends/platform/sdl/wiiu/RELEASE-1.0.0.md)
+**Upgrading from 1.0.0?** Back up your SD card and merge the entire
+Aroma ZIP into its root. Replace both the WUHB and bundled data, including
+`scummvm/data/scummclassic.zip`. Keep your games, settings and saves.
+
+See the [1.0.1 release notes](backends/platform/sdl/wiiu/RELEASE-1.0.1.md)
 for downloads, changes and validation. The complete control tables and USB
 setup guide are below. **Remote 2 = Escape/back; Nunchuk C = slow analog
 pointer.** GamePad and Remote can remain connected together.
@@ -109,7 +113,7 @@ Keep backups of your saves when testing an experimental build.
 
 | Package | Intended use | Validation |
 | --- | --- | --- |
-| Aroma ZIP (`ScummVM.wuhb`) | Launch from the Wii U Menu with Aroma | I tested startup and The Neverhood on the corrected 1.0.0 Aroma candidate |
+| Aroma ZIP (`ScummVM.wuhb`) | Launch from the Wii U Menu with Aroma | I tested MT-32 music in Fate of Atlantis on my Wii U with the 1.0.1 release WUHB |
 | RPX experimental ZIP (`ScummVM.rpx`) | Community testing with a non-Aroma Wii U Homebrew Launcher/loader that supports RPX | **Not yet tested outside Aroma** |
 
 Both packages include the same executable and required data in different
@@ -275,7 +279,7 @@ changing joystick A/B bindings does not change those physical mouse buttons.
 Some engines reserve or override inputs. The GamePad-only inputs marked with
 no general default above can already have an action in a particular engine.
 
-In 1.0.0, select a game, open **Game
+In 1.0.1, select a game, open **Game
 Options → Keymaps**, tap the binding next to an action, then press and release
 the desired button while **...** is visible. Choose **OK** to save. Adding a
 button keeps the previous bindings. Check for conflicts if one button triggers
@@ -286,7 +290,7 @@ two actions. In 0.9.0 the native keyboard can intercept presses during capture.
 The native Wii U keyboard opens when a supported field requests text input.
 If a game's own input field does not open it automatically, select that field
 and press **−** on the GamePad or Wii Remote. In 0.9.0 this opens the native
-keyboard. Version 1.0.0 uses ScummVM's keyboard for **−**, including
+keyboard. Version 1.0.1 uses ScummVM's keyboard for **−**, including
 special keys such as Enter. GamePad touch input is supported. This version also improves
 native input routing for Pro/Classic/Remote controllers and a GamePad connected
 later; I still need hardware confirmation of the reported Pro-only/HOME case.
@@ -307,7 +311,7 @@ later; I still need hardware confirmation of the reported Pro-only/HOME case.
 
 ## MP3 audio playback
 
-MP3 support remains included in 1.0.0. Earlier SCUMM-only packages did not
+MP3 support remains included in 1.0.1. Earlier SCUMM-only packages did not
 include the MP3 decoder.
 
 MP3 decoding is automatic when a supported game engine reads audio in a
@@ -337,7 +341,7 @@ not confirm MP3 playback. Keep the originals as a backup.
 
 ## Ogg Vorbis audio playback
 
-Version 1.0.0 includes **Ogg Vorbis** decoding. It is automatic when an
+Version 1.0.1 includes **Ogg Vorbis** decoding. It is automatic when an
 included engine reads a supported Vorbis resource; there is no Ogg toggle.
 
 1. Keep the game's required filenames and directory layout. Some engines use
@@ -394,9 +398,11 @@ You do **not** need to enable **True Roland MT-32** manually when using the
 emulator. Selecting that checkbox alone is not a substitute for selecting
 **MT-32 emulator** as the music device.
 
-If ScummVM reports missing or invalid ROMs, check both filenames, the matching
-ROM pair and the Extra path. If music stutters, compare with another device
-supported by the game; MT-32 emulation requires more processing power.
+If the log says `Falling back to MT32`, ScummVM is trying the MT-32
+pair after looking for CM-32L ROMs. This is expected with an MT-32 pair.
+If ScummVM then reports missing or invalid ROMs, check both filenames,
+the matching ROM pair and the Extra path. If the music stutters, compare
+the same scene with another music device supported by the game.
 
 See the [official audio guide](https://docs.scummvm.org/en/latest/advanced_topics/understand_audio.html)
 for further background. The instructions above describe the MT-32 ROM pair
@@ -404,10 +410,11 @@ I used successfully in my tests.
 
 ## Hardware testing
 
-On December 16 I confirmed that the corrected 1.0.0 candidate started
-on my Wii U. My log shows a FAT mount, The Neverhood (Windows, English),
-Smacker video playback activity and a clean shutdown. The final release
-has a new version string and a different binary hash.
+On December 21 I confirmed that **+ → Quit** in the full English Windows
+edition of The Neverhood on FAT USB returned to a responsive Wii U Menu.
+I used the December 20 test build. The 1.0.1 release has a different hash.
+I tested Blade Runner with restored content in Cemu using English game
+files. I still need a console check with the Spanish edition.
 
 I tested Grim Fandango and The Longest Journey on the 0.9.0 candidates.
 I also tested the following games across earlier builds on my Wii U.
@@ -499,7 +506,7 @@ not describe it as confirmed Tiramisu or legacy support yet.
 
 ## Release and historical test builds
 
-Read the [1.0.0 release notes](backends/platform/sdl/wiiu/RELEASE-1.0.0.md)
+Read the [1.0.1 release notes](backends/platform/sdl/wiiu/RELEASE-1.0.1.md)
 before replacing your existing executable. Keep the earlier ZIP for rollback.
 The [experimental build guide](backends/platform/sdl/wiiu/EXPERIMENTAL.md)
 documents the historical September 30 profile and dependency preparation.
@@ -521,7 +528,7 @@ An empty file starts game autodetection. Both methods work on 0.9.0.
 Reproduce the problem, quit normally and copy `SD:/scummvm/scummvm.log`
 before launching again.
 
-### Interactive debugger in 1.0.0
+### Interactive debugger in 1.0.1
 
 To use the console in a supported game, assign a free button such as R3 to
 **Global Options → Keymaps → Open Debugger** and save with **OK**. Press
@@ -552,12 +559,13 @@ The port uses the existing ScummVM build system with devkitPPC, WUT,
 devkitPro's Wii U SDL2 branch, target zlib and `wut-tools`. SDL is responsible
 for native video, audio, input and Wii U application lifecycle handling.
 
-For 1.0.0, activate the [1.0.0 SDK profile](backends/platform/sdl/wiiu/parity-sdk/README.md)
+For 1.0.1, activate the [1.0.0 SDK profile](backends/platform/sdl/wiiu/parity-sdk/README.md)
 and use the release helper below. It builds the WUHB and verifies both ZIPs.
 The older build-release.sh targets 0.9.0.
 
 ```sh
-bash backends/platform/sdl/wiiu/build-1.0.0.sh
+export PARITY_SDL_ROOT=/path/to/scummvm-parity-1.0.0
+bash backends/platform/sdl/wiiu/build-1.0.1.sh
 ```
 
 The following is the historical **minimal SCUMM-only profile**, with MT-32

@@ -136,6 +136,7 @@ Common::Error NeverhoodEngine::run() {
 				}
 				_haveSubtitles = true;
 			}
+			delete s;
 		}
 	}
 
@@ -175,8 +176,11 @@ Common::Error NeverhoodEngine::run() {
 	delete _soundMan;
 	delete _audioResourceMan;
 
-	delete _res;
+	// Synchronize with the mixer before freeing borrowed archive streams
+	// and sample buffers. Engine's base destructor runs too late for this.
+	_mixer->stopAll();
 	delete _screen;
+	delete _res;
 
 	delete _gameVars;
 	delete _staticData;
@@ -225,6 +229,10 @@ void NeverhoodEngine::mainLoop() {
 				break;
 			}
 		}
+		// The global menu can accept Quit while polling events.
+		if (shouldQuit())
+			break;
+
 		if (_system->getMillis() >= nextFrameTime) {
 			_gameModule->checkRequests();
 			_gameModule->handleUpdate();

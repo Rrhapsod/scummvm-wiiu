@@ -16,7 +16,9 @@ import xml.etree.ElementTree as ET
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("build", type=Path)
 parser.add_argument("dest", type=Path)
+parser.add_argument("--version", choices=("1.0.0", "1.0.1"), required=True)
 args = parser.parse_args()
+release = args.version
 build = args.build.resolve()
 dest = args.dest.resolve()
 dest.mkdir(parents=True, exist_ok=True)
@@ -32,6 +34,8 @@ runtime_tables = report.split("### In both desktop references and the Wii U cand
 desktop = {name.upper() for name in re.findall(r"^\| `(\w+)` \|", runtime_tables, re.M)}
 if len(desktop) != 113 or set(plugins) != desktop:
     raise SystemExit(f"Desktop runtime mismatch: missing {desktop - set(plugins)}, extra {set(plugins) - desktop}")
+if "MidiDriver_MT32::generateSamples(" not in symbols or "MT32Emu::Synth::render(short*" not in symbols:
+    raise SystemExit("Missing MT-32 driver or Munt renderer")
 linked = set(re.findall(r"\bT g_(\w+)_getObject\(\)$", symbols, re.M))
 engine_ids = set(re.findall(r"^LINK_PLUGIN\((\w+)\)", (build / "engines/plugins_table.h").read_text(), re.M))
 linked_engines = linked & engine_ids
@@ -52,7 +56,7 @@ expected_subengines.add("MONKEY4")
 enabled_subengines = set(re.findall(r"^ENABLE_(\w+)\s*=\s*1$", config, re.M))
 if len(rows) != 28 or not expected_subengines <= enabled_subengines:
     raise SystemExit(f"Missing subengine switches: {expected_subengines - enabled_subengines}")
-required = ("FAAD A52 FRIBIDI VPX GIF MIKMOD TINYGL FLUIDSYNTH FLAC MPEG2 THEORADEC "
+required = ("MT32EMU FAAD A52 FRIBIDI VPX GIF MIKMOD TINYGL FLUIDSYNTH FLAC MPEG2 THEORADEC "
             "OPENGL OPENGL_GAME OPENGL_SHADERS LIBCURL CLOUD SDL_NET ENET IMGUI TTS MPCDEC SCUMMVMDLC")
 for flag in required.split():
     if not re.search(r"^USE_" + flag + r"\s*=\s*1$", config, re.M):
@@ -66,9 +70,16 @@ if re.search(r"^\s+U\s", subprocess.check_output([nm, "-u", elf], text=True), re
 feature_lines = subprocess.check_output([sdk / "devkitPPC/bin/powerpc-eabi-strings", build / "base/version.o"])
 features, = (line for line in feature_lines.splitlines() if b"Vorbis FLAC MP3" in line and b"TinyGL" in line)
 with elf.open("rb") as stream, mmap.mmap(stream.fileno(), 0, access=mmap.ACCESS_READ) as image:
-    for version in (b"2026.4.0-wiiu-1.0.0", b"ScummVM Wii U port 1.0.0\n"):
+    for version in (f"2026.4.0-wiiu-{release}".encode(), f"ScummVM Wii U port {release}\n".encode()):
         if image.find(version + b"\0") < 0 or image.find(version + b"-candidate") >= 0:
             raise SystemExit(f"Wrong release version: {version}")
+    if release == "1.0.1":
+        for marker in (b"Wii U Neverhood: released", b"Wii U Talkie:", b"Wii U McCoy:",
+                       b"Wii U detection: standalone", b"WUT sockets closed", b"menu timeout in foreground"):
+            if image.find(marker) < 0:
+                raise SystemExit(f"Missing 1.0.1 feature: {marker!r}")
+        if image.find(b"1.0.1 talkie test") >= 0 or " __wrap___fini_wut_socket" not in symbols:
+            raise SystemExit("Unexpected test version or missing socket wrapper")
     if image.find(features + b"\0") < 0:
         raise SystemExit("Feature string from the version object is absent from the linked executable")
 layout = runpy.run_path(str(Path(__file__).with_name("order-rpx.py")))
@@ -107,10 +118,12 @@ for name in desktop_files + ["cacert.pem", "espeak-ng-data/phontab", "espeak-ng-
     if not present:
         raise SystemExit(f"Missing SD resource: {name}")
 platform = Path(__file__).resolve().parent
-meta = platform / "meta-rpx-1.0.0.xml"
-notes = platform / "RELEASE-1.0.0.md"
-if ET.parse(meta).findtext("version") != "1.0.0" or (stage / "RELEASE-NOTES.md").read_bytes() != notes.read_bytes():
+meta = platform / f"meta-rpx-{release}.xml"
+notes = platform / f"RELEASE-{release}.md"
+if ET.parse(meta).findtext("version") != release or (stage / "RELEASE-NOTES.md").read_bytes() != notes.read_bytes():
     raise SystemExit("Stale release metadata")
+if (data_dir / "scummclassic.zip").read_bytes() != (platform.parents[3] / "gui/themes/scummclassic.zip").read_bytes():
+    raise SystemExit("Stale Classic theme")
 shared = {"RELEASE-NOTES.md": notes}
 for folder in ("scummvm/data", "scummvm/doc"):
     for path in sorted((stage / folder).rglob("*")):
@@ -118,8 +131,8 @@ for folder in ("scummvm/data", "scummvm/doc"):
             raise SystemExit(f"Unexpected file in stage: {path}")
         if path.is_file():
             shared[path.relative_to(stage).as_posix()] = path
-aroma = dest / "ScummVM-wiiu-1.0.0-aroma.zip"
-rpx = dest / "ScummVM-wiiu-1.0.0-rpx-experimental.zip"
+aroma = dest / f"ScummVM-wiiu-{release}-aroma.zip"
+rpx = dest / f"ScummVM-wiiu-{release}-rpx-experimental.zip"
 packages = {
     aroma: {"wiiu/apps/ScummVM.wuhb": build / "ScummVM.wuhb"},
     rpx: {"wiiu/apps/scummvm/ScummVM.rpx": build / "scummvm.rpx",
@@ -154,11 +167,13 @@ source = platform.parents[3]
 revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=source, text=True).strip()
 sections = subprocess.check_output([sdk / "devkitPPC/bin/powerpc-eabi-readelf", "-SW", elf], text=True)
 imports = sorted(set(re.findall(r"\.(?:f|d)import_(\w+)", sections)))
+if set(imports) != set("coreinit dmae gx2 nn_ac nsyskbd nsysnet padscore proc_ui sndcore2 sysapp vpad".split()):
+    raise SystemExit(f"Unexpected Wii U imports: {imports}")
 info = [
-    "ScummVM Wii U 1.0.0 | ScummVM 2026.4.0-wiiu-1.0.0",
+    f"ScummVM Wii U {release} | ScummVM 2026.4.0-wiiu-{release}",
     "Upstream ScummVM 2026.4.0 (7d2709da5136866589f7602f5f5a7b17de03420e)",
     f"Git HEAD at build time {revision}", f"SDK {sdk.name}",
-    "Build with backends/platform/sdl/wiiu/build-1.0.0.sh (-Os, TinyGL and software OpenGL).",
+    f"Build with backends/platform/sdl/wiiu/build-{release}.sh (TinyGL and software OpenGL).",
     f"SDK manifest SHA-256 {sha256_file(sdk / 'MANIFEST.json')}",
     f"ELF SHA-256 {sha256_file(elf)}", f"RPX SHA-256 {sha256_file(build / 'scummvm.rpx')}",
     f"WUHB SHA-256 {sha256_file(build / 'ScummVM.wuhb')}",
@@ -170,6 +185,9 @@ info = [
     "Engine IDs " + ", ".join(plugins),
     "See RELEASE-NOTES.md for test coverage and limitations."
 ]
+if release == "1.0.1":
+    info.append("I used -Os with selected -O2 objects, including the MT-32 driver, Munt and Blade Runner obstacles, as listed in wiiu-1.0.1.mk.")
+    info.append("SDL2 exit patch SHA-256 " + sha256_file(platform / "sdl2-exit.patch"))
 build_info = dest / "BUILD-INFO.txt"
 build_info.write_text("\n".join(info) + "\n")
 (dest / "SHA256SUMS.txt").write_text("".join(

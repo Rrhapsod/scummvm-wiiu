@@ -19,8 +19,9 @@ MiB. All 113 engines, USB changes and controller fixes remain included.
 I opened the launcher, saved a controller binding and launched the
 Uninvited demo in Cemu 2.6. On December 16 I confirmed startup on
 my Wii U with this WUHB. My log shows a FAT mount on /dev/usb01,
-The Neverhood (Windows, English) and a clean exit. The release executable
-has a different version string and hash.
+The Neverhood (Windows, English) and log closure. On December 17 I
+clarified that direct Quit froze before I reached the Wii U Menu.
+The release executable has a different version string and hash.
 
 ## December 15 controller remapping update
 

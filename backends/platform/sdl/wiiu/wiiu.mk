@@ -78,3 +78,7 @@ wiiu_rpx_release: wiiu_release
 wiiu_release_all: wiiu_release wiiu_rpx_release
 
 .PHONY: wiiu_release wiiu_rpx_release wiiu_release_all
+
+ifneq ($(filter -DWIIU_101,$(CXXFLAGS)),)
+include $(srcdir)/backends/platform/sdl/wiiu/wiiu-1.0.1.mk
+endif

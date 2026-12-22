@@ -4,7 +4,7 @@
 
 This package contains the same RPX executable embedded in the matching
 Aroma WUHB. I tested Grim Fandango and The Longest Journey on Aroma candidates.
-The 1.0.0 experimental RPX still needs a separate test with a non-Aroma loader.
+The 1.0.1 experimental RPX still needs a separate test with a non-Aroma loader.
 It does not include runtime changes specifically for other loaders.
 Packaging an RPX is not proof that it works with Tiramisu or any other setup.
 Startup, filesystem access, native keyboard, audio and application lifecycle

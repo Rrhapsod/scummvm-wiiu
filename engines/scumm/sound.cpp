@@ -23,6 +23,11 @@
 #include "common/util.h"
 #include "common/ptr.h"
 #include "common/substream.h"
+#if defined(WIIU_101) && defined(USE_VORBIS)
+#include "backends/platform/sdl/wiiu/wiiu-talkie.h"
+#include "common/memstream.h"
+#include "common/system.h"
+#endif
 
 #include "scumm/actor.h"
 #include "scumm/file.h"
@@ -105,6 +110,11 @@ Sound::Sound(ScummEngine *parent, Audio::Mixer *mixer, bool useReplacementAudioT
 }
 
 Sound::~Sound() {
+#if defined(WIIU_101) && defined(USE_VORBIS)
+	if (_talkieBuffered)
+		debug(0, "Wii U Talkie: %lu buffered clips, %lu reused speech reads",
+		      (unsigned long)_talkieBuffered, (unsigned long)_talkieReused);
+#endif
 	if (_enableAmbienceSounds)
 		_soundSE->stopAmbience();
 
@@ -699,7 +709,17 @@ void Sound::startTalkSound(uint32 offset, uint32 length, int mode, Audio::SoundH
 		// location and size of monster.sou, which is the only file
 		// we need at this point. We do this to avoid reading the
 		// whole PAK file index for each speech sound.
-		ScummFile *scummFile = _vm->instantiateScummFile(false);
+		ScummFile *scummFile = nullptr;
+#if defined(WIIU_101) && defined(USE_VORBIS)
+		// Only a successfully copied clip returns its file to this cache.
+		// Streaming decoders always own a separate file, never this handle.
+		if (_talkieFile) {
+			scummFile = _talkieFile.release();
+			++_talkieReused;
+		}
+#endif
+		if (!scummFile)
+			scummFile = _vm->instantiateScummFile(false);
 		if (_vm->_game.features & GF_DOUBLEFINE_PAK) {
 			PAKFile tmpPak;
 			tmpPak.start = _cachedSfxLocationInPak;
@@ -711,13 +731,16 @@ void Sound::startTalkSound(uint32 offset, uint32 length, int mode, Audio::SoundH
 		if (!file)
 			error("startTalkSound: Out of memory");
 
-		if (!_vm->openFile(*file, Common::Path(_sfxFilename))) {
+		if (!file->isOpen() && !_vm->openFile(*file, Common::Path(_sfxFilename))) {
 			warning("startTalkSound: could not open sfx file %s", _sfxFilename.c_str());
 			return;
 		}
 
 		file->setEnc(_sfxFileEncByte);
-		file->seek(offset, SEEK_SET);
+		if (!file->seek(offset, SEEK_SET)) {
+			warning("startTalkSound: could not seek in %s", _sfxFilename.c_str());
+			return;
+		}
 
 		assert(num + 1 < (int)ARRAYSIZE(_mouthSyncTimes));
 		for (i = 0; i < num; i++)
@@ -754,7 +777,35 @@ void Sound::startTalkSound(uint32 offset, uint32 length, int mode, Audio::SoundH
 #ifdef USE_VORBIS
 			{
 			assert(size > 0);
-			input = Audio::makeVorbisStream(new Common::SeekableSubReadStream(file.release(), offset, offset + size, DisposeAfterUse::YES), DisposeAfterUse::YES);
+#ifdef WIIU_101
+			Common::SeekableReadStream *clip = nullptr;
+			// Vorbisfile probes the end of a seekable stream before decoding.
+			// Fetch short Monkey Island .sog clips once, outside the mixer.
+			const uint32 start = g_system->getMillis();
+			if (_vm->_game.id == GID_MONKEY && (_vm->_game.features & GF_ULTIMATE_TALKIE) &&
+			    size > 0 && size <= 512 * 1024 && file->pos() == offset &&
+			    (int64)offset + size <= file->size()) {
+				byte *data = (byte *)malloc(size);
+				if (data && file->read(data, size) == (uint32)size && !file->err()) {
+					clip = new Common::MemoryReadStream(data, size, DisposeAfterUse::YES);
+					_talkieFile.reset(file.release());
+					++_talkieBuffered;
+				} else {
+					free(data);
+					file->clearErr();
+				}
+			}
+			const bool buffered = clip != nullptr;
+			if (clip)
+				input = Audio::makeTalkieVorbisStream(clip);
+			else
+#endif
+				input = Audio::makeVorbisStream(new Common::SeekableSubReadStream(file.release(), offset, offset + size, DisposeAfterUse::YES), DisposeAfterUse::YES);
+#ifdef WIIU_101
+			const uint32 elapsed = g_system->getMillis() - start;
+			if (elapsed >= 20)
+				debug(0, "Wii U Vorbis: %d bytes buffered=%d init=%lu ms", size, (int)buffered, (unsigned long)elapsed);
+#endif
 			}
 #endif
 			break;
@@ -1095,6 +1146,9 @@ void Sound::extractSyncsFromDiMUSEMarker(const char *marker) {
 }
 
 void Sound::setupSfxFile() {
+#if defined(WIIU_101) && defined(USE_VORBIS)
+	_talkieFile.reset();
+#endif
 	struct SoundFileExtensions {
 		const char *ext;
 		SoundMode mode;

@@ -84,6 +84,12 @@ protected:
 		int16 vol;
 	} _soundQueue[10];
 
+#if defined(WIIU) && defined(USE_VORBIS)
+	// Keep the same layout in every translation unit of the Wii U build.
+	Common::ScopedPtr<ScummFile> _talkieFile;
+	uint32 _talkieBuffered = 0;
+	uint32 _talkieReused = 0;
+#endif
 	Common::String _sfxFilename;
 	byte _sfxFileEncByte;
 	SoundMode _soundMode;

@@ -2,6 +2,11 @@
 #ifndef PLATFORM_SDL_WIIU_DIAGNOSTICS_H
 #define PLATFORM_SDL_WIIU_DIAGNOSTICS_H
 
+#if defined(WIIU) && defined(WIIU_101)
+extern "C" void WIIU_ExitTrace(const char *message);
+void wiiuCloseSocketsBeforeMenu();
+#endif
+
 // Opt-in build only. Call on the main thread, never from audio/timer callbacks.
 #if defined(WIIU) && defined(WIIU_LIFECYCLE_DIAGNOSTICS)
 void wiiuTrace(const char *format, ...);

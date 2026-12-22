@@ -1,7 +1,11 @@
 // Version of the community Wii U port, independent of upstream ScummVM.
 #ifndef WIIU_RELEASE_VERSION_H
 #define WIIU_RELEASE_VERSION_H
-#ifdef WIIU_100_RELEASE
+#ifdef WIIU_101_TEST
+#define WIIU_PORT_VERSION "1.0.1 talkie test 20261220"
+#elif defined(WIIU_101)
+#define WIIU_PORT_VERSION "1.0.1"
+#elif defined(WIIU_100_RELEASE)
 #define WIIU_PORT_VERSION "1.0.0"
 #elif defined(WIIU_100_CANDIDATE)
 #define WIIU_PORT_VERSION "1.0.0 candidate"

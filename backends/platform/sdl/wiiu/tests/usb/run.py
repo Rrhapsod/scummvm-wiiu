@@ -147,8 +147,16 @@ static void check(Disk first, Disk second, int expected, int attempts) {
 int main(int argc, char **) {
  if (argc > 1) {
   std::atexit([] { checkClosed(); assert(writes == 1); });
-  static WiiUUSBStorage usb;
+  WiiUUSBStorage &usb = WiiUUSBStorage::instance();
   usb.mount();
+  if (argc > 2) {
+   assert(usb.root());
+   usb.unmount();
+   assert(!usb.root());
+   checkClosed();
+   usb.unmount();
+   assert(writes == 1);
+  }
   std::exit(0);
  }
  occupied = true;
@@ -175,8 +183,18 @@ int main(int argc, char **) {
                     str(root/'backends/platform/sdl/wiiu/wiiu-usb.cpp'),'-o',str(out)], check=True)
     subprocess.run([str(out)],check=True)
     subprocess.run([str(out), "exit-path"],check=True)
+    subprocess.run([str(out), "normal", "shutdown"],check=True)
 main=(root/'backends/platform/sdl/wiiu/wiiu-main.cpp').read_text()
-assert main.index('static WiiUUSBStorage usb;') < main.index('new OSystem_WiiU(usb)') < main.index('g_system->destroy();')
+assert main.index('WiiUUSBStorage &usb = WiiUUSBStorage::instance();') < main.index('new OSystem_WiiU(usb)') < main.index('g_system->destroy();')
+sdl=(root/'backends/platform/sdl/sdl.cpp').read_text()
+teardown=sdl[sdl.index('OSystem_SDL::~OSystem_SDL()'):sdl.index('void OSystem_SDL::init()')]
+shutdown = ['delete _savefileManager;', 'delete _window;', 'delete _eventSource;',
+            'delete _mixerManager;', 'delete _timerManager;', 'WiiUUSBStorage::instance().unmount();',
+            'delete _logger;', 'SDLNet_Quit();', 'wiiuCloseSocketsBeforeMenu();',
+            '\n\tSDL_Quit();', 'WIIU_ExitTrace("SDL_Quit returned");']
+positions = [teardown.index(step) for step in shutdown]
+assert positions == sorted(positions)
+assert 'SDL_QuitSubSystem(SDL_INIT_VIDEO);' not in teardown
 backend=(root/'backends/platform/sdl/wiiu/wiiu.cpp').read_text()
 assert 'if (_usb.root())\n\t\tfactory->addDrive(_usb.root());' in backend
 assert 'new DefaultSaveFileManager(Common::Path(kDataRoot).join("saves"))' in backend
