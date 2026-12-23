@@ -148,6 +148,13 @@ MODULE_OBJS += \
 	gfx_tinygl.o
 endif
 
+# GX2 renderer for the Wii U
+ifdef WIIU
+MODULE_OBJS += \
+	gfx_gx2.o \
+	gx2/gx2_layer.o
+endif
+
 # This module can be built as a plugin
 ifeq ($(ENABLE_GRIM), DYNAMIC_PLUGIN)
 PLUGIN := 1

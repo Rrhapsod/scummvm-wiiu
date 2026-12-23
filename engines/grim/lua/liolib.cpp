@@ -15,6 +15,7 @@
 #define FORBIDDEN_SYMBOL_EXCEPTION_exit
 
 #include "common/savefile.h"
+#include "common/memstream.h"
 #include "common/fs.h"
 #include "common/system.h"
 
@@ -167,6 +168,84 @@ static int32 addfile(LuaFile *f) {
 	return s_id;
 }
 
+#ifdef __WIIU__
+// Wii U: the scripts log every spoken line to grimdialog.htm in the save
+// folder. appendto reads and rewrites the whole file, and each open takes about
+// 450 ms on the SD card, which freezes the picture. The log is therefore kept
+// in memory: loaded once at the start, written back when a game is saved and on
+// exit.
+static Common::Array<byte> s_wiiuDialogLog;
+static bool s_wiiuDialogLogLoaded = false;
+
+void wiiuLoadDialogLog() {
+	if (s_wiiuDialogLogLoaded)
+		return;
+	s_wiiuDialogLogLoaded = true;
+	s_wiiuDialogLog.clear();
+	Common::SeekableReadStream *in = g_system->getSavefileManager()->openForLoading("grimdialog.htm");
+	if (!in)
+		return;
+	s_wiiuDialogLog.resize(in->size());
+	if (in->size())
+		in->read(s_wiiuDialogLog.data(), in->size());
+	delete in;
+}
+
+void wiiuSaveDialogLog() {
+	if (!s_wiiuDialogLogLoaded)
+		return;
+	Common::OutSaveFile *out = g_system->getSavefileManager()->openForSaving("grimdialog.htm", false);
+	if (!out)
+		return;
+	if (s_wiiuDialogLog.size())
+		out->write(s_wiiuDialogLog.data(), s_wiiuDialogLog.size());
+	out->finalize();
+	delete out;
+}
+
+void wiiuUnloadDialogLog() {
+	s_wiiuDialogLog.clear();
+	s_wiiuDialogLogLoaded = false;
+}
+
+class WiiuDialogLogStream : public Common::WriteStream {
+public:
+	uint32 write(const void *dataPtr, uint32 dataSize) override {
+		const uint oldSize = s_wiiuDialogLog.size();
+		s_wiiuDialogLog.resize(oldSize + dataSize);
+		if (dataSize)
+			memcpy(s_wiiuDialogLog.data() + oldSize, dataPtr, dataSize);
+		return dataSize;
+	}
+	int64 pos() const override { return s_wiiuDialogLog.size(); }
+};
+
+static bool wiiuIsDialogLog(const Common::String &name) {
+	return name.equalsIgnoreCase("grimdialog.htm");
+}
+
+static void wiiuOpenDialogLog(const Common::String &name, bool append) {
+	if (append) {
+		wiiuLoadDialogLog();
+	} else {
+		s_wiiuDialogLog.clear();
+		s_wiiuDialogLogLoaded = true;
+	}
+	LuaFile *current = new LuaFile();
+	current->_out = new WiiuDialogLogStream();
+	current->_filename = name;
+	setreturn(addfile(current), FOUTPUT);
+}
+
+static Common::SeekableReadStream *wiiuReadDialogLog() {
+	wiiuLoadDialogLog();
+	byte *copy = (byte *)malloc(s_wiiuDialogLog.size() + 1);
+	if (s_wiiuDialogLog.size())
+		memcpy(copy, s_wiiuDialogLog.data(), s_wiiuDialogLog.size());
+	return new Common::MemoryReadStream(copy, s_wiiuDialogLog.size(), DisposeAfterUse::YES);
+}
+#endif
+
 static void io_readfrom() {
 	lua_Object f = lua_getparam(FIRSTARG);
 	if (f == LUA_NOOBJECT) {
@@ -187,6 +266,11 @@ static void io_readfrom() {
 		Common::String fileName = Common::lastPathComponent(s, '\\');
 		Common::SeekableReadStream *inFile = nullptr;
 		Common::SaveFileManager *saveFileMan = g_system->getSavefileManager();
+#ifdef __WIIU__
+		if (wiiuIsDialogLog(fileName))
+			inFile = wiiuReadDialogLog();
+		else
+#endif
 		inFile = saveFileMan->openForLoading(fileName);
 		if (!inFile) {
 			inFile = g_resourceloader->openNewStreamFile(s);
@@ -220,6 +304,12 @@ static void io_writeto() {
 		setreturn(id, FOUTPUT);
 	} else {
 		Common::String s = Common::lastPathComponent(luaL_check_string(FIRSTARG), '\\');
+#ifdef __WIIU__
+		if (wiiuIsDialogLog(s)) {
+			wiiuOpenDialogLog(s, false);
+			return;
+		}
+#endif
 		LuaFile *current;
 		Common::WriteStream *outFile = nullptr;
 		Common::SaveFileManager *saveFileMan = g_system->getSavefileManager();
@@ -237,6 +327,12 @@ static void io_writeto() {
 
 static void io_appendto() {
 	Common::String s = Common::lastPathComponent(luaL_check_string(FIRSTARG), '\\');
+#ifdef __WIIU__
+	if (wiiuIsDialogLog(s)) {
+		wiiuOpenDialogLog(s, true);
+		return;
+	}
+#endif
 	Common::SeekableReadStream *inFile = nullptr;
 	Common::SaveFileManager *saveFileMan = g_system->getSavefileManager();
 	inFile = saveFileMan->openForLoading(s);
