@@ -255,8 +255,50 @@ Common::Rational TheoraDecoder::getFrameRate() const {
 	return Common::Rational();
 }
 
+#ifdef __WIIU__
+bool TheoraDecoder::setRawYuv(bool on) {
+	return _videoTrack && _videoTrack->setRawYuv(on);
+}
+
+bool TheoraDecoder::getRawYuv(const byte *&y, const byte *&u, const byte *&v, int &yPitch, int &uvPitch) const {
+	return _videoTrack && _videoTrack->getRawYuv(y, u, v, yPitch, uvPitch);
+}
+
+bool TheoraDecoder::TheoraVideoTrack::setRawYuv(bool on) {
+	// The shader only supports 4:2:0, and the visible area must start on even
+	// pixels
+	if (on && (_theoraPixelFormat != TH_PF_420 || (_x & 1) || (_y & 1)))
+		return false;
+	// The renderer asks for raw planes when decoding is the bottleneck, and
+	// post-processing (deblocking) doubles the decode time on the Wii U.
+	int ppLevel = 0;
+	if (!on)
+		th_decode_ctl(_theoraDecode, TH_DECCTL_GET_PPLEVEL_MAX, &ppLevel, sizeof(ppLevel));
+	th_decode_ctl(_theoraDecode, TH_DECCTL_SET_PPLEVEL, &ppLevel, sizeof(ppLevel));
+	_rawYuv = on;
+	_yuvValid = false;
+	return true;
+}
+
+bool TheoraDecoder::TheoraVideoTrack::getRawYuv(const byte *&y, const byte *&u, const byte *&v,
+                                             int &yPitch, int &uvPitch) const {
+	if (!_rawYuv || !_yuvValid)
+		return false;
+	yPitch = _yuv[0].stride;
+	uvPitch = _yuv[1].stride;
+	y = _yuv[0].data + _y * yPitch + _x;
+	u = _yuv[1].data + (_y / 2) * uvPitch + _x / 2;
+	v = _yuv[2].data + (_y / 2) * _yuv[2].stride + _x / 2;
+	return _yuv[1].stride == _yuv[2].stride;
+}
+#endif
+
 TheoraDecoder::TheoraVideoTrack::TheoraVideoTrack(th_info &theoraInfo, th_setup_info *theoraSetup) {
 	_theoraDecode = th_decode_alloc(&theoraInfo, theoraSetup);
+#ifdef __WIIU__
+	_rawYuv = false;
+	_yuvValid = false;
+#endif
 
 	if (theoraInfo.pixel_fmt != TH_PF_420 && theoraInfo.pixel_fmt != TH_PF_422 && theoraInfo.pixel_fmt != TH_PF_444) {
 		error("Found unknown Theora format (must be YUV420, YUV422 or YUV444)");
@@ -312,8 +354,17 @@ bool TheoraDecoder::TheoraVideoTrack::decodePacket(ogg_packet &oggPacket) {
 		if (gotNewFrame) {
 			// Convert YUV data to RGB data
 			th_ycbcr_buffer yuv;
-			th_decode_ycbcr_out(_theoraDecode, yuv);
-			translateYUVtoRGBA(yuv);
+#ifdef __WIIU__
+			if (_rawYuv) {
+				// Only keep the planes; they stay valid until the next packet
+				th_decode_ycbcr_out(_theoraDecode, _yuv);
+				_yuvValid = true;
+			} else
+#endif
+			{
+				th_decode_ycbcr_out(_theoraDecode, yuv);
+				translateYUVtoRGBA(yuv);
+			}
 		}
 
 		// If we have a valid granule position for this packet, use it to calculate the next

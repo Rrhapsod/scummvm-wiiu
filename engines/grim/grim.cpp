@@ -56,6 +56,9 @@
 #include "engines/grim/md5checkdialog.h"
 #include "engines/grim/debug.h"
 #include "engines/grim/grim.h"
+#if defined(__WIIU__)
+#include "engines/grim/gfx_gx2.h"
+#endif
 #include "engines/grim/lua.h"
 #include "engines/grim/lua_v1.h"
 #include "engines/grim/emi/poolsound.h"
@@ -199,7 +202,17 @@ GrimEngine::GrimEngine(OSystem *syst, uint32 gameFlags, GrimGameType gameType, C
 	_commentary = nullptr;
 }
 
+#ifdef __WIIU__
+void wiiuLoadDialogLog(); // lua/liolib.cpp
+void wiiuSaveDialogLog();
+void wiiuUnloadDialogLog();
+#endif
+
 GrimEngine::~GrimEngine() {
+#ifdef __WIIU__
+	wiiuSaveDialogLog();
+	wiiuUnloadDialogLog();
+#endif
 	delete[] _controlsEnabled;
 	delete[] _controlsState;
 	delete[] _joyAxisPosition;
@@ -260,6 +273,19 @@ LuaBase *GrimEngine::createLua() {
 GfxBase *GrimEngine::createRenderer(int screenW, int screenH) {
 	Common::String rendererConfig = ConfMan.get("renderer");
 	Graphics::RendererType desiredRendererType = Graphics::Renderer::parseTypeCode(rendererConfig);
+
+#if defined(__WIIU__)
+	// Wii U: both games draw with GX2 unless renderer=software (TinyGL) is set.
+	if ((getGameType() == GType_MONKEY4 || getGameType() == GType_GRIM) &&
+	    desiredRendererType != Graphics::kRendererTypeTinyGL) {
+		_softRenderer = true;
+		initGraphics(screenW, screenH, nullptr);
+		GfxBase *gx2 = CreateGfxGX2();
+		gx2->setupScreen(screenW, screenH);
+		gx2->loadEmergFont();
+		return gx2;
+	}
+#endif
 	uint32 availableRendererTypes = Graphics::Renderer::getAvailableTypes();
 
 	availableRendererTypes &=
@@ -481,21 +507,37 @@ Common::KeymapArray GrimEngine::initKeymapsGrim(const char *target) {
 	act = new Action(kStandardActionMoveUp, _("Up"));
 	act->setKeyEvent(KEYCODE_UP);
 	act->addDefaultInputMapping("JOY_UP");
+#ifdef __WIIU__
+	// Wii U: walk with the left stick as well
+	act->addDefaultInputMapping("JOY_LEFT_STICK_Y-");
+#endif
 	engineKeyMap->addAction(act);
 
 	act = new Action(kStandardActionMoveDown, _("Down"));
 	act->setKeyEvent(KEYCODE_DOWN);
 	act->addDefaultInputMapping("JOY_DOWN");
+#ifdef __WIIU__
+	// Wii U: walk with the left stick as well
+	act->addDefaultInputMapping("JOY_LEFT_STICK_Y+");
+#endif
 	engineKeyMap->addAction(act);
 
 	act = new Action(kStandardActionMoveLeft, _("Left"));
 	act->setKeyEvent(KEYCODE_LEFT);
 	act->addDefaultInputMapping("JOY_LEFT");
+#ifdef __WIIU__
+	// Wii U: walk with the left stick as well
+	act->addDefaultInputMapping("JOY_LEFT_STICK_X-");
+#endif
 	engineKeyMap->addAction(act);
 
 	act = new Action(kStandardActionMoveRight, _("Right"));
 	act->setKeyEvent(KEYCODE_RIGHT);
 	act->addDefaultInputMapping("JOY_RIGHT");
+#ifdef __WIIU__
+	// Wii U: walk with the left stick as well
+	act->addDefaultInputMapping("JOY_LEFT_STICK_X+");
+#endif
 	engineKeyMap->addAction(act);
 
 	act = new Action("BRUN", _("Run"));
@@ -545,6 +587,10 @@ Common::KeymapArray GrimEngine::initKeymapsGrim(const char *target) {
 	act = new Action("GMNU", _("Menu"));
 	act->setKeyEvent(KeyState(KEYCODE_F1));
 	act->addDefaultInputMapping("JOY_GUIDE");
+#ifdef __WIIU__
+	// JOY_GUIDE is HOME, which belongs to the system. Put the menu on L.
+	act->addDefaultInputMapping("JOY_LEFT_SHOULDER");
+#endif
 	engineKeyMap->addAction(act);
 
 	act = new Action("PAUSE", _("Pause"));
@@ -563,21 +609,37 @@ Common::KeymapArray GrimEngine::initKeymapsEMI(const char *target) {
 	act = new Action(kStandardActionMoveUp, _("Up"));
 	act->setKeyEvent(KEYCODE_UP);
 	act->addDefaultInputMapping("JOY_UP");
+#ifdef __WIIU__
+	// Wii U: walk with the left stick as well
+	act->addDefaultInputMapping("JOY_LEFT_STICK_Y-");
+#endif
 	engineKeyMap->addAction(act);
 
 	act = new Action(kStandardActionMoveDown, _("Down"));
 	act->setKeyEvent(KEYCODE_DOWN);
 	act->addDefaultInputMapping("JOY_DOWN");
+#ifdef __WIIU__
+	// Wii U: walk with the left stick as well
+	act->addDefaultInputMapping("JOY_LEFT_STICK_Y+");
+#endif
 	engineKeyMap->addAction(act);
 
 	act = new Action(kStandardActionMoveLeft, _("Left"));
 	act->setKeyEvent(KEYCODE_LEFT);
 	act->addDefaultInputMapping("JOY_LEFT");
+#ifdef __WIIU__
+	// Wii U: walk with the left stick as well
+	act->addDefaultInputMapping("JOY_LEFT_STICK_X-");
+#endif
 	engineKeyMap->addAction(act);
 
 	act = new Action(kStandardActionMoveRight, _("Right"));
 	act->setKeyEvent(KEYCODE_RIGHT);
 	act->addDefaultInputMapping("JOY_RIGHT");
+#ifdef __WIIU__
+	// Wii U: walk with the left stick as well
+	act->addDefaultInputMapping("JOY_LEFT_STICK_X+");
+#endif
 	engineKeyMap->addAction(act);
 
 	// I18N: Cycle means rotate through
@@ -994,6 +1056,10 @@ void GrimEngine::doFlip() {
 }
 
 void GrimEngine::mainLoop() {
+#ifdef __WIIU__
+	if (getGameType() == GType_GRIM)
+		wiiuLoadDialogLog();
+#endif
 	_movieTime = 0;
 	_frameTime = 0;
 	_frameStart = g_system->getMillis();
@@ -1370,6 +1436,9 @@ void GrimEngine::storeSaveGameImage(SaveGame *state) {
 
 void GrimEngine::savegameSave() {
 	debug(2, "GrimEngine::savegameSave() started.");
+#ifdef __WIIU__
+	wiiuSaveDialogLog();
+#endif
 	_savegameSaveRequest = false;
 	Common::String filename;
 	if (_savegameFileName.size() == 0) {
@@ -1676,6 +1745,10 @@ void GrimEngine::pauseEngineIntern(bool pause) {
 		g_movie->pause(pause);
 
 	if (pause) {
+#if defined(__WIIU__)
+		// GX2 presents past SDL, but the menu needs the frame in SDL
+		gx2PresentViaSdl(g_driver);
+#endif
 		_pauseStartTime = _system->getMillis();
 	} else {
 		_frameStart += _system->getMillis() - _pauseStartTime;

@@ -42,6 +42,10 @@
 #include "tetraedge/te/te_input_mgr.h"
 #include "tetraedge/te/te_particle.h"
 #include "tetraedge/obb_archive.h"
+#include "tetraedge/te/te_renderer_gx2.h"
+#if defined(__WIIU__) && defined(ENABLE_GRIM)
+#include "engines/grim/gx2/gx2_layer.h"
+#endif
 
 namespace Tetraedge {
 
@@ -335,6 +339,16 @@ void TetraedgeEngine::openConfigDialog() {
 	syncSoundSettings();
 }
 
+
+#if defined(__WIIU__) && defined(ENABLE_GRIM)
+void TetraedgeEngine::pauseEngineIntern(bool pause) {
+	Engine::pauseEngineIntern(pause);
+	// The GX2 renderer presents past SDL. The ScummVM menu needs the frame in
+	// SDL, or it would show an old one.
+	if (pause && TeRendererGX2::gx2())
+		Grim::Gx2::g_layer.presentViaSdl();
+}
+#endif
 
 Graphics::RendererType TetraedgeEngine::preferredRendererType() const {
 	Common::String rendererConfig = ConfMan.get("renderer");

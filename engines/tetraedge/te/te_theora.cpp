@@ -24,16 +24,61 @@
 #include "video/theora_decoder.h"
 
 #include "tetraedge/te/te_theora.h"
+#if defined(TETRAEDGE_GX2)
+#include "engines/grim/gx2/gx2_layer.h"
+#include "tetraedge/te/te_3d_texture_gx2.h"
+#endif
 
 namespace Tetraedge {
 
 TeTheora::TeTheora() : _hitEnd(false) {
 	_decoder = new Video::TheoraDecoder();
+#if defined(TETRAEDGE_GX2)
+	_rawYuv = false;
+	_yuvFrames[0] = _yuvFrames[1] = nullptr;
+	_nextYuvFrame = 0;
+#endif
 }
 
 TeTheora::~TeTheora() {
+#if defined(TETRAEDGE_GX2)
+	releaseYuvFrames();
+#endif
 	delete _decoder;
 }
+
+#if defined(TETRAEDGE_GX2)
+void TeTheora::releaseYuvFrames() {
+	for (int i = 0; i < 2; i++) {
+		teGx2YuvRelease(_yuvFrames[i]);
+		_yuvFrames[i] = nullptr;
+	}
+}
+
+bool TeTheora::uploadYuvFrame(TeImage &imgout) {
+	const byte *y, *u, *v;
+	int yPitch, uvPitch;
+	if (!_decoder->getRawYuv(y, u, v, yPitch, uvPitch))
+		return false;
+	const int width = _decoder->getWidth(), height = _decoder->getHeight();
+	TeGx2YuvFrame *&yuvFrame = _yuvFrames[_nextYuvFrame];
+	if (yuvFrame && (yuvFrame->width != width || yuvFrame->height != height)) {
+		teGx2YuvRelease(yuvFrame);
+		yuvFrame = nullptr;
+	}
+	if (!yuvFrame)
+		yuvFrame = teGx2YuvCreate(width, height);
+	if (!yuvFrame)
+		return false;
+	// updateTexture waits if the GPU still shows this frame
+	Grim::Gx2::g_layer.updateTexture(yuvFrame->plane[0], y, width, height, yPitch);
+	Grim::Gx2::g_layer.updateTexture(yuvFrame->plane[1], u, width / 2, height / 2, uvPitch);
+	Grim::Gx2::g_layer.updateTexture(yuvFrame->plane[2], v, width / 2, height / 2, uvPitch);
+	imgout._gx2Yuv = yuvFrame;
+	_nextYuvFrame ^= 1;
+	return true;
+}
+#endif
 
 /*static*/
 bool TeTheora::matchExtension(const Common::String &extn) {
@@ -45,6 +90,10 @@ bool TeTheora::load(const TetraedgeFSNode &node) {
 	if (!_decoder->loadStream(node.createReadStream()))
 		return false;
 	_decoder->setOutputPixelFormat(Graphics::PixelFormat::createFormatRGBA32());
+#if defined(TETRAEDGE_GX2)
+	// The GPU converts the colors; formats other than 4:2:0 stay on the CPU
+	_rawYuv = teGx2Enabled() && _decoder->setRawYuv(true);
+#endif
 	return true;
 }
 
@@ -111,6 +160,24 @@ bool TeTheora::update(uint i, TeImage &imgout) {
 		_decoder->start();
 	}
 
+#if defined(TETRAEDGE_GX2)
+	if (_rawYuv) {
+		// As below, but without RGBA: every frame is decoded, only the last one
+		// is uploaded
+		const int previous = _decoder->getCurFrame();
+		while (_decoder->getCurFrame() <= (int)i && !_decoder->endOfVideo())
+			_decoder->decodeNextFrame();
+		_hitEnd = _decoder->endOfVideo();
+		if (_decoder->getCurFrame() != previous)
+			return uploadYuvFrame(imgout);
+		if (_hitEnd && _loadedNode.exists()) {
+			load(_loadedNode);
+			_decoder->decodeNextFrame();
+			return uploadYuvFrame(imgout);
+		}
+		return false;
+	}
+#endif
 	const Graphics::Surface *frame = nullptr;
 	while (_decoder->getCurFrame() <= (int)i && !_decoder->endOfVideo())
 		frame = _decoder->decodeNextFrame();
