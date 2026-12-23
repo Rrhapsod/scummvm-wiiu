@@ -25,6 +25,9 @@
 
 #include "backends/fs/posix-drives/posix-drives-fs.h"
 #include "backends/fs/posix/posix-iostream.h"
+#ifdef __WIIU__
+#include "backends/fs/posix/wiiu-read-ahead.h"
+#endif
 
 #include "common/algorithm.h"
 #include "common/bufferedstream.h"
@@ -113,6 +116,14 @@ Common::SeekableReadStream *DrivePOSIXFilesystemNode::createReadStream() {
 		uint32 bufferSize = _config.bufferSize != 0 ? _config.bufferSize : 1024;
 		return Common::wrapBufferedSeekableReadStream(readStream, bufferSize, DisposeAfterUse::YES);
 	}
+
+#ifdef __WIIU__
+	if (readStream && wiiuReadAheadEnabled()) {
+		if (_config.bufferingMode == kBufferingModeStdio && !_config.bufferSize)
+			readStream->setBufferSize(64 * 1024);
+		return wiiuWrapReadAhead(readStream, getPath());
+	}
+#endif
 
 	return readStream;
 }
