@@ -83,6 +83,24 @@ void OSystem_WiiU::init() {
 	OSystem_SDL::init();
 }
 
+// Track the foreground. SDL sends WILLENTERBACKGROUND before it releases the
+// foreground to ProcUI. No GX2 command may follow, or an updateScreen ends in
+// SDL_UpdateTexture -> GX2Invalidate and crashes the console.
+static volatile bool s_wiiuForeground = true;
+
+static int wiiuForegroundWatch(void *, SDL_Event *e) {
+	if (e->type == SDL_APP_WILLENTERBACKGROUND || e->type == SDL_APP_TERMINATING)
+		s_wiiuForeground = false;
+	else if (e->type == SDL_APP_DIDENTERFOREGROUND)
+		s_wiiuForeground = true;
+	return 1;
+}
+
+// Called by ModularGraphicsBackend::updateScreen (modular-backend.cpp)
+bool wiiuCanDraw() {
+	return s_wiiuForeground;
+}
+
 void OSystem_WiiU::initBackend() {
 	ConfMan.registerDefault("joystick_num", 0);
 	ConfMan.registerDefault("touchpad_mouse_mode", false);
@@ -100,6 +118,7 @@ void OSystem_WiiU::initBackend() {
 		_savefileManager = new DefaultSaveFileManager(Common::Path(kDataRoot).join("saves"));
 	_eventSource = new WiiUEventSource();
 	OSystem_SDL::initBackend();
+	SDL_AddEventWatch(wiiuForegroundWatch, nullptr);
 #ifdef USE_TTS
 	_textToSpeechManager = createWiiUSpeechManager(getMixer());
 #endif
