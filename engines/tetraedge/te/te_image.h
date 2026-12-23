@@ -78,6 +78,12 @@ public:
 	TeVector2s32 bufSize() const {
 		return TeVector2s32(pitch / format.bytesPerPixel, h);
 	}
+
+#ifdef __WIIU__
+	// Wii U (GX2): a movie frame that is already on the GPU as Y, U and V
+	// (TeGx2YuvFrame). This image then has no pixels.
+	void *_gx2Yuv = nullptr;
+#endif
 };
 
 } // end namespace Tetraedge

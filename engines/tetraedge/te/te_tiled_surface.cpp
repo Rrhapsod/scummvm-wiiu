@@ -33,6 +33,16 @@
 
 namespace Tetraedge {
 
+#if defined(TETRAEDGE_GX2)
+// Size and format only: the pixels of a YUV movie frame are on the GPU
+static void gx2ImageWithoutPixels(TeImage &img, int width, int height, const Graphics::PixelFormat &format) {
+	img.w = width;
+	img.h = height;
+	img.pitch = 0;
+	img.format = format;
+}
+#endif
+
 static void getRangeIntersection(float start1, float end1, float start2, float end2, float *pstart, float *pend) {
 	*pstart = MAX(start1, start2);
 	*pend = MIN(end1, end2);
@@ -105,6 +115,11 @@ bool TeTiledSurface::load(const TetraedgeFSNode &node) {
 			}
 
 			Common::SharedPtr<TePalette> nullpal;
+#if defined(TETRAEDGE_GX2)
+			if (_codec->gx2Yuv())
+				gx2ImageWithoutPixels(img, _codec->width(), _codec->height(), _imgFormat);
+			else
+#endif
 			img.createImg(_codec->width(), _codec->height(), nullpal, _imgFormat, bufx, bufy);
 
 			if (_codec->update(0, img)) {
@@ -172,6 +187,13 @@ bool TeTiledSurface::onFrameAnimCurrentFrameChanged() {
 	int bufxsize = MIN(vidSize._x + 4, optimisedSize._x);
 
 	Common::SharedPtr<TePalette> nullPal;
+#if defined(TETRAEDGE_GX2)
+	// A YUV frame is on the GPU; allocating and clearing 2.3 MB cost 37 ms per
+	// frame
+	if (_codec->gx2Yuv())
+		gx2ImageWithoutPixels(img, vidSize._x, vidSize._y, _imgFormat);
+	else
+#endif
 	img.createImg(vidSize._x, vidSize._y, nullPal, _imgFormat, bufxsize, bufysize);
 
 	if (_codec->update(_frameAnim.lastFrameShown(), img))

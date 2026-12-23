@@ -111,6 +111,10 @@ private:
 protected:
 	// Engine APIs
 	Common::Error run() override;
+#if defined(__WIIU__) && defined(ENABLE_GRIM)
+	// GX2: the ScummVM menu needs the frame in SDL as its background
+	void pauseEngineIntern(bool pause) override;
+#endif
 
 public:
 	TetraedgeEngine(OSystem *syst, const ADGameDescription *gameDesc);

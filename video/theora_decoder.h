@@ -77,6 +77,21 @@ public:
 	/** Frames per second of the loaded video. */
 	Common::Rational getFrameRate() const;
 
+#ifdef __WIIU__
+	/**
+	 * Wii U: keep decoded frames as Y, U and V and skip the RGBA conversion on
+	 * the CPU. This also turns off post-processing. Call after loadStream. Only
+	 * for YUV 4:2:0; returns false otherwise.
+	 */
+	bool setRawYuv(bool on);
+	/**
+	 * The planes of the last decoded frame, already offset to the visible area
+	 * (getWidth x getHeight; U and V are half that size). Valid until the next
+	 * frame is decoded.
+	 */
+	bool getRawYuv(const byte *&y, const byte *&u, const byte *&v, int &yPitch, int &uvPitch) const;
+#endif
+
 protected:
 	void readNextPacket() override;
 
@@ -104,6 +119,10 @@ private:
 
 		bool decodePacket(ogg_packet &oggPacket);
 		void setEndOfVideo() { _endOfVideo = true; }
+#ifdef __WIIU__
+		bool setRawYuv(bool on);
+		bool getRawYuv(const byte *&y, const byte *&u, const byte *&v, int &yPitch, int &uvPitch) const;
+#endif
 
 	private:
 		int _curFrame;
@@ -123,6 +142,11 @@ private:
 
 		th_dec_ctx *_theoraDecode;
 		th_pixel_fmt _theoraPixelFormat;
+#ifdef __WIIU__
+		bool _rawYuv;
+		bool _yuvValid;
+		th_ycbcr_buffer _yuv;
+#endif
 
 		void translateYUVtoRGBA(th_ycbcr_buffer &YUVBuffer);
 	};
