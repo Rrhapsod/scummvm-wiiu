@@ -36,6 +36,9 @@
 #include "backends/keymapper/action.h"
 #include "backends/keymapper/keymap.h"
 #include "backends/keymapper/standard-actions.h"
+#ifdef __WIIU__
+#include "backends/fs/posix/wiiu-read-ahead.h"
+#endif
 
 #include "graphics/renderer.h"
 
@@ -90,6 +93,9 @@ int g_imuseState = -1;
 GrimEngine::GrimEngine(OSystem *syst, uint32 gameFlags, GrimGameType gameType, Common::Platform platform, Common::Language language) :
 		Engine(syst), _currSet(nullptr), _selectedActor(nullptr), _pauseStartTime(0), _language(0) {
 	g_grim = this;
+#ifdef __WIIU__
+	wiiuSetReadAhead(true);
+#endif
 
 	setDebugger(new Debugger());
 	_gameType = gameType;
@@ -232,6 +238,10 @@ GrimEngine::~GrimEngine() {
 	delete _commentary;
 
 	ConfMan.flushToDisk();
+
+#ifdef __WIIU__
+	wiiuSetReadAhead(false);
+#endif
 
 	g_grim = nullptr;
 }

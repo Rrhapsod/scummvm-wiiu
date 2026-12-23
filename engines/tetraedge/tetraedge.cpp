@@ -29,6 +29,9 @@
 #include "common/savefile.h"
 #include "engines/util.h"
 #include "engines/dialogs.h"
+#ifdef __WIIU__
+#include "backends/fs/posix/wiiu-read-ahead.h"
+#endif
 
 #include "tetraedge/game/amerzone_game.h"
 #include "tetraedge/game/syberia_game.h"
@@ -52,6 +55,9 @@ TetraedgeEngine::TetraedgeEngine(OSystem *syst, const ADGameDescription *gameDes
 	_core(nullptr),	_application(nullptr), _game(nullptr), _renderer(nullptr),
 	_soundManager(nullptr), _inputMgr(nullptr), _gameType(kNone) {
 	g_engine = this;
+#ifdef __WIIU__
+	wiiuSetReadAhead(true);
+#endif
 }
 
 TetraedgeEngine::~TetraedgeEngine() {
@@ -72,6 +78,9 @@ TetraedgeEngine::~TetraedgeEngine() {
 	TeTimer::cleanup();
 	TeObject::cleanup();
 	TeParticle::cleanup();
+#ifdef __WIIU__
+	wiiuSetReadAhead(false);
+#endif
 }
 
 /*static*/

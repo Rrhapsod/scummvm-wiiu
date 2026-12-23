@@ -553,6 +553,7 @@ ifeq ($(BACKEND),wiiu)
 MODULE_OBJS += \
 	fs/posix/posix-fs.o \
 	fs/posix/posix-iostream.o \
+	fs/posix/wiiu-read-ahead.o \
 	fs/posix-drives/posix-drives-fs.o \
 	fs/posix-drives/posix-drives-fs-factory.o
 endif
